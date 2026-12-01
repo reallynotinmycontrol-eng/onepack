@@ -1,11 +1,22 @@
+import { ButtonLink } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 
 export default function Home() {
   return (
-    <section className="mx-auto flex max-w-3xl flex-col items-start gap-4 px-6 py-24">
-      <h1 className="text-brand-green text-5xl font-bold tracking-tight">{t.brand.name}</h1>
-      <p className="text-2xl">{t.brand.tagline}</p>
-      <p className="opacity-80">{t.home.comingSoon}</p>
-    </section>
+    <Container className="py-16 sm:py-24">
+      <div className="max-w-2xl">
+        <h1 className="text-5xl leading-tight sm:text-6xl">{t.home.heroTitle}</h1>
+        <p className="text-fg-muted mt-4 text-lg">{t.home.heroBody}</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <ButtonLink href="/studio" size="lg">
+            {t.home.ctaStudio}
+          </ButtonLink>
+          <ButtonLink href="/shop" size="lg" variant="secondary">
+            {t.home.ctaShop}
+          </ButtonLink>
+        </div>
+      </div>
+    </Container>
   );
 }
