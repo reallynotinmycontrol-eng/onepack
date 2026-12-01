@@ -11,7 +11,7 @@ Full architecture plan (source of truth): `docs/architecture.md`. It's exported 
 - **Client:** OnePac, a print-on-demand clothing shop at Heinrichstrasse 75, 8005 Zürich, Switzerland. Prices are in CHF. Current site: https://onepac.shop (WordPress + WooCommerce, being replaced).
 - **Agency:** Pikfusion (pikfusion.com).
 - **Goal:** a fully custom-coded online shop with **no WordPress, WooCommerce or CMS**. It has a **3D Design Studio** where customers place a logo, photo or text on a garment and rotate it 360°.
-- **Timeline:** 20 working days. Staging review on day 15, go-live on day 20.
+- **Timeline:** built module by module (section 11). Staging review with OnePac before launch.
 
 ## 2. Decided stack
 
@@ -156,28 +156,23 @@ ONE·PAC: "Print your story", "Wear your story". Cream background, dark green, c
 - saved-design gallery
 - bank transfer
 
-## 11. Build order (working days)
+## 11. Build plan (module by module)
 
-| Days | Work |
-|---|---|
-| 1–3 | Repo, pnpm, lint/format, Prisma schema + seed, Docker Compose, GitHub Actions → GHCR → VPS, Caddy, staging up |
-| 1–5 | UI design: tokens, layout, components |
-| 2–6 | Migration script + dry-run report |
-| 4–10 | Storefront pages |
-| 5–13 | 3D Design Studio |
-| 9–14 | Cart, Stripe Checkout, webhook, emails |
-| 11–16 | Admin, production board, print-file jobs, job sheet |
-| 14–16 | Legal pages, SEO, redirects |
-| 8–19 | QA (Vitest + Playwright), fixes |
-| 15 | **Staging review with OnePac** |
-| 18–20 | Final migration, DNS cutover, live test orders (refunded), **go-live day 20** |
+We build one module at a time, with no day-based schedule. A module is done when its "done when" list holds, typecheck, lint and tests pass, and it is deployed to staging (once staging exists). Then the next module starts. Tests (Vitest, plus Playwright for user flows) are written inside each module, not in a separate QA phase.
 
-**Start here (day 1):**
-1. Scaffold Next.js + TypeScript + Tailwind with pnpm. Add ESLint, Prettier and Vitest.
-2. Write `prisma/schema.prisma` for section 4, plus a seed with the garments, colours, sizes, 3 themes and 5 sample designs.
-3. Write `docker-compose.yml` (app, db, caddy) with memory limits, a `Caddyfile`, and `.env.example`.
-4. Write a GitHub Actions workflow: build, then push to GHCR, then deploy over SSH (secrets come from repo settings).
-5. Write a `README.md` covering local dev, env vars, deploy and restore-from-backup.
+| # | Module | Scope | Done when | Needs from OnePac |
+|---|---|---|---|---|
+| 1 | **Foundation** ✅ | Repo, pnpm, lint/format, Prisma schema + seed, Docker Compose, Caddy, GitHub Actions → GHCR → VPS, backups | CI green, images on GHCR, staging live at `staging.onepac.shop` | Hostinger SSH access (staging is the only open item) |
+| 2 | **Design system** | Tokens from the client demo, fonts, layout (header, footer with Impressum), buttons, forms, product card, price display | Components render on a style page, AA contrast checked | Confirm demo colours/type if unclear |
+| 3 | **Catalogue migration** | `scripts/migrate-woo/` (section 7): snapshot, transform, images to R2 + WebP, SKUs, redirects, report | Idempotent dry run on the real shop: 0 unmapped URLs, unparsed titles listed | WooCommerce read-only key, R2 bucket |
+| 4 | **Storefront** | `/`, `/shop`, `/shop/[garment]`, `/themes/[theme]`, `/p/[garment]/[design]`, about/contact/FAQ/shipping pages | Browse and view every migrated listing with correct CHF prices | Prices per garment |
+| 5 | **3D Design Studio** | Section 6: Fabric editor, uploads, DPI checks, 3D preview, snapshots, add-to-cart | Customer can design a T-shirt front + back and add it to the cart | T-shirt GLB model |
+| 6 | **Cart & checkout** | Cart, server pricing, shipping, Stripe Checkout, webhook → order, confirmation and status emails, `/order/[number]` | Test payment (card, TWINT) creates exactly one paid order and sends the email | Stripe account, shipping rates, VAT status |
+| 7 | **Admin & production** | Auth.js + 2FA, orders board, order detail + A4 job sheet, print-file jobs, catalogue admin, uploads review, redirects, settings | Staff can take an order from Paid to Completed and download print files | Staff list and roles |
+| 8 | **Legal & SEO** | Impressum, privacy, terms, sitemap, robots, canonicals, structured data, redirect middleware with miss logging | All legal pages live, old URLs redirect | Legal texts, Impressum email and phone |
+| 9 | **Launch** | Staging review with OnePac, final migration, DNS cutover, live test orders (refunded), monitoring | Live on `onepac.shop`, backups verified by a test restore | Sign-off from the staging review |
+
+Order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. Modules 3 and 5 are the riskiest, so start each one's blocker request (WooCommerce key, GLB model) early, even before the module itself starts.
 
 ## 12. Environment variables (`.env.example`)
 

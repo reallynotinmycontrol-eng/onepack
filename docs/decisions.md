@@ -20,3 +20,7 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 - **Staging gets a small memory budget** (app 640 MB, DB 384 MB). With production (1.5 GB + 1 GB) and Caddy that is ~3.7 GB on a 4 GB box plus 2 GB swap. Fine during the build; stop staging after launch as planned.
 - **Caddy terminates TLS behind Cloudflare** (SSL mode _Full (strict)_), trusts Cloudflare's IP ranges and reads `CF-Connecting-IP`. The Stripe webhook path on staging bypasses basic auth.
 - **Postgres 17** (alpine) in Compose.
+
+## 2026-12-01: Build module by module
+
+- **Replaced the 20-day schedule with a module-by-module plan** (CLAUDE.md section 11). Each module has a "done when" list and the OnePac input it needs, and is finished, tested and on staging before the next one starts. Tests are written inside each module instead of in a separate QA phase. Why: the agency asked to drop day-based scheduling, and several modules depend on client input whose arrival date is unknown.
