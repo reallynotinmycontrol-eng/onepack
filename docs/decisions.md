@@ -48,3 +48,16 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 - **Duplicates** (same design and garment) keep the lowest Woo id; all of them redirect to the one listing.
 - **Orders CSV** is written with mode 600 under `data/`, with spreadsheet-formula injection neutralised.
 - **`@aws-sdk/client-s3` is a runtime dependency** (the studio's presigned uploads need it later); `sharp`, `he` and `p-limit` are dev dependencies used only by scripts.
+
+## 2026-12-01: Module 4, storefront
+
+- **No database access at build time.** Every catalogue page reads a runtime value first (params, searchParams or `connection()`) inside `<Suspense>`, then calls cached data functions. The Docker build has no database, and CI proves it: the build runs with `DATABASE_URL` pointing at a dead port. Pages still ship a prerendered shell (header, footer, headings) and stream the catalogue in the same response.
+- **Catalogue reads are cached** with `"use cache"`, `cacheLife("minutes")` and the tag `catalogue` (`src/lib/catalogue/index.ts`). Admin edits in module 7 will call `revalidateTag("catalogue")`. The cache is in memory, which is fine for one server.
+- **Visibility lives in one place** (`src/lib/catalogue/queries.ts`): a design is public when active, not hidden for licensing, and it has an active listing on an active garment. Integration tests cover hidden, inactive and listing-less designs.
+- **The shop shows one card per design** (its T-shirt listing first, with "+N more styles"); `/shop/[garment]` shows every listing of one garment. Sorting and pagination happen in memory: the whole catalogue is ~120 designs.
+- **Display prices come from the server** (base price + variant delta). The product page shows the selected variant's price but will only ever send the variant id to the cart.
+- **Unknown products return a "soft 404"** (status 200 + `noindex`) for now, because `notFound()` runs after streaming starts. Real 404 status codes come with the Proxy in module 8, which already does the redirect-table lookup and can check slugs before rendering.
+- **Filters and sorting are plain links**, so they work without JavaScript and every state has a shareable URL. Query strings are validated with zod and fall back to defaults instead of erroring.
+- **Product images use a plain `<img srcset>`** of the pre-made R2 WebP sizes, since Next's optimiser is off.
+- **The mobile menu no longer uses `usePathname()`**: on dynamic routes it forces the whole layout to wait for request data. It closes on link click instead.
+- **Integration tests run in their own Vitest project, one file at a time**, against `TEST_DATABASE_URL` (a separate database in CI), because they wipe catalogue tables.
