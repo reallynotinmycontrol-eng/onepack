@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+.next
+coverage
+data
+src/generated
+.env
+.env.*
+!.env.example
+deploy/.state
+*.log
+Dockerfile
+docker-compose.yml
+Caddyfile
+README.md
+docs

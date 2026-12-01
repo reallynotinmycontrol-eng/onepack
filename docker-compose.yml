@@ -1,0 +1,157 @@
+# OnePac on a Hostinger KVM 1 (1 vCPU, 4 GB RAM + 2 GB swap).
+# Images are built by GitHub Actions and pulled from GHCR. Never `build:` here.
+#
+# Files next to this one on the server (see README "First-time server setup"):
+#   .env             compose variables: image names, tags, DB passwords, staging basic auth
+#   .env.production  app variables for production (from .env.example)
+#   .env.staging     app variables for staging (from .env.example)
+#
+# Production:  docker compose up -d
+# Staging:     docker compose --profile staging up -d     (stop after launch)
+# Migrations:  run by deploy/deploy.sh
+
+name: onepac
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-postgres-healthcheck: &pg-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U onepac -d onepac"]
+  interval: 10s
+  timeout: 5s
+  retries: 5
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      STAGING_BASIC_AUTH_USER: ${STAGING_BASIC_AUTH_USER:-onepac}
+      STAGING_BASIC_AUTH_HASH: ${STAGING_BASIC_AUTH_HASH:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    deploy:
+      resources:
+        limits: { memory: 128m }
+    logging: *logging
+
+  # ── Production ─────────────────────────────────────────────────────────────
+  app:
+    image: ${APP_IMAGE:-ghcr.io/OWNER/onepac-shop}:${APP_TAG:-unset}
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_OPTIONS: --max-old-space-size=1024
+    depends_on:
+      db: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 1536m }
+    logging: *logging
+
+  migrate:
+    image: ${MIGRATE_IMAGE:-ghcr.io/OWNER/onepac-shop-migrate}:${APP_TAG:-unset}
+    profiles: [tools]
+    env_file: .env.production
+    depends_on:
+      db: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: onepac
+      POSTGRES_DB: onepac
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # Tuned for ~1 GB (CLAUDE.md section 3).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+      - -c
+      - wal_buffers=8MB
+      - -c
+      - random_page_cost=1.1
+    shm_size: 256m
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck: *pg-healthcheck
+    deploy:
+      resources:
+        limits: { memory: 1g }
+    logging: *logging
+
+  # ── Staging (staging.onepac.shop) — runs during the build, stopped after launch ──
+  app-staging:
+    image: ${APP_IMAGE:-ghcr.io/OWNER/onepac-shop}:${STAGING_TAG:-unset}
+    profiles: [staging]
+    restart: unless-stopped
+    env_file: .env.staging
+    environment:
+      NODE_OPTIONS: --max-old-space-size=448
+    depends_on:
+      db-staging: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 640m }
+    logging: *logging
+
+  migrate-staging:
+    image: ${MIGRATE_IMAGE:-ghcr.io/OWNER/onepac-shop-migrate}:${STAGING_TAG:-unset}
+    profiles: [staging-tools]
+    env_file: .env.staging
+    depends_on:
+      db-staging: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 512m }
+
+  db-staging:
+    image: postgres:17-alpine
+    profiles: [staging]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: onepac
+      POSTGRES_DB: onepac
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:-}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=20
+    volumes:
+      - db_staging_data:/var/lib/postgresql/data
+    healthcheck: *pg-healthcheck
+    deploy:
+      resources:
+        limits: { memory: 384m }
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  db_data:
+  db_staging_data:
