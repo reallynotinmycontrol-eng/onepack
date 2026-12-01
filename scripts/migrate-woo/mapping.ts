@@ -30,6 +30,8 @@ export const mappingSchema = z.object({
 
   /** Woo category slug → theme slug, or null if the category is not a theme. Overrides the defaults. */
   categoryThemes: z.record(z.string(), z.string().nullable()).default({}),
+  /** Theme slug → theme slug, to merge variants ("cap-animals" style plurals are merged automatically). */
+  themeAliases: z.record(z.string(), z.string()).default({}),
   /** Woo category slug → garment, for garment categories ("t-shirts", "hoodies", ...). */
   garmentCategories: z.record(z.string(), garmentCode).default({}),
 

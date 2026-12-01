@@ -93,6 +93,8 @@ export interface TransformReport {
   unknownColours: string[];
   unknownSizes: string[];
   observedPricesChf: Record<string, { min: number; max: number; products: number }>;
+  /** Photos used by more than one listing: usually a wrong photo in WooCommerce. */
+  sharedImages: { sourceUrl: string; listings: string[] }[];
 }
 
 export interface ImportPlan {
@@ -139,15 +141,46 @@ export const DEFAULT_PAGE_REDIRECTS: Record<string, string> = {
   "return-policy": "/shipping-returns",
 };
 
-/** Category names/slugs that describe a garment rather than a theme. */
-const GARMENT_CATEGORY_HINTS: [GarmentCode, RegExp][] = [
-  ["HOODIEB", /hood(?:ie|y)s?[-\s]*back/i],
-  ["HOODIEF", /hood(?:ie|y)s?/i],
-  ["SWEAT", /sweat[-\s]*shirts?/i],
-  ["SLEEVELESS", /sleeveless|tank[-\s]*tops?/i],
-  ["TSHIRT", /^t[-\s]*shirts?$/i],
-  ["CAP", /^(?:caps?|hats?)$/i],
+/**
+ * Garment words at the start of a category name ("T-Shirt Animal", "Hoodie Front Africa").
+ * Most specific first. A name that is only a garment ("Hoodie", "Cap") is a garment category.
+ */
+const GARMENT_PREFIXES: [GarmentCode, RegExp][] = [
+  ["HOODIEB", /^hood(?:ie|y)s?[-\s]*back\b/i],
+  ["HOODIEF", /^hood(?:ie|y)s?(?:[-\s]*front)?\b/i],
+  ["SWEAT", /^sweat[-\s]*shirts?\b/i],
+  ["SLEEVELESS", /^(?:sleeveless|tank[-\s]*tops?)\b/i],
+  ["TSHIRT", /^t[-\s]*shirts?\b/i],
+  ["CAP", /^(?:caps?|hats?)\b/i],
 ];
+
+export function splitGarmentPrefix(name: string): { garment?: GarmentCode; rest: string } {
+  const trimmed = name.trim();
+  for (const [code, re] of GARMENT_PREFIXES) {
+    const m = re.exec(trimmed);
+    if (m)
+      return {
+        garment: code,
+        rest: trimmed
+          .slice(m[0].length)
+          .replace(/^[\s\-–:|]+/, "")
+          .trim(),
+      };
+  }
+  return { rest: trimmed };
+}
+
+interface CategoryKind {
+  theme?: string;
+  /** Display name for a theme. */
+  themeName?: string;
+  /** Garment this category is about (the whole category, or the prefix of a theme/design one). */
+  garment?: GarmentCode;
+  /** The category is only a garment ("Hoodie"), not a theme. */
+  garmentOnly?: boolean;
+  /** Per-design category: the designs it holds ("Sweatshirt Wales" → Wales (1), Wales (2)). */
+  designKeys?: string[];
+}
 
 /** Listing used when a URL or preview should represent "the design" (T-shirt first). */
 export const GARMENT_PREFERENCE: GarmentCode[] = [
@@ -179,6 +212,15 @@ const DEFAULT_COLOUR_ALIASES: Record<string, string> = {
   gelb: "YELLOW",
 };
 
+const DEFAULT_SIZE_ALIASES: Record<string, string> = {
+  small: "S",
+  medium: "M",
+  large: "L",
+  "x-large": "XL",
+  "extra large": "XL",
+  xlarge: "XL",
+};
+
 const COLOUR_ATTR = /^(?:pa_)?(?:colou?r|farbe)$/i;
 const SIZE_ATTR = /^(?:pa_)?(?:size|grösse|grosse|größe|groesse)$/i;
 
@@ -195,7 +237,7 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
   const colourCodes = new Set(refs.colours.map((c) => c.code));
   const sizeCodes = new Set(refs.sizes);
   const colourAliases = lowerKeys({ ...DEFAULT_COLOUR_ALIASES, ...mapping.colourAliases });
-  const sizeAliases = lowerKeys(mapping.sizeAliases);
+  const sizeAliases = lowerKeys({ ...DEFAULT_SIZE_ALIASES, ...mapping.sizeAliases });
 
   const report: TransformReport = {
     productsIn: snapshot.products.length,
@@ -218,6 +260,7 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
     unknownColours: [],
     unknownSizes: [],
     observedPricesChf: {},
+    sharedImages: [],
   };
 
   const redirects = new Map<string, PlannedRedirect>();
@@ -230,22 +273,15 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
       redirects.set(fromPath, { fromPath, toPath, source });
   };
 
-  // ── Categories → themes / garments ──
+  // ── Categories, pass 1: garment-only categories (needed to parse some products) ──
   const categoriesById = new Map(snapshot.categories.map((c) => [c.id, c]));
-  const categoryKind = new Map<number, { theme?: string; garment?: GarmentCode }>();
-  const themes = new Map<string, PlannedTheme>();
+  const garmentOnly = new Map<number, GarmentCode>();
   for (const cat of snapshot.categories) {
-    const kind = classifyCategory(cat, categoriesById, mapping);
-    categoryKind.set(cat.id, kind);
-    if (kind.theme && !themes.has(kind.theme)) {
-      const themeCat =
-        cat.slug === kind.theme || cat.parent === 0 ? cat : (findTopLevel(cat, categoriesById) ?? cat);
-      themes.set(kind.theme, {
-        slug: kind.theme,
-        name: tidyTitle(decodeEntities(themeCat.name)),
-        legacyWooCategoryId: themeCat.id,
-      });
-    }
+    const mapped = mapping.garmentCategories[cat.slug];
+    const split = splitGarmentPrefix(decodeEntities(cat.name));
+    if (mapped) garmentOnly.set(cat.id, mapped);
+    else if (split.garment && !split.rest && !(cat.slug in mapping.categoryThemes))
+      garmentOnly.set(cat.id, split.garment);
   }
 
   // ── Products → (garment, design) ──
@@ -271,7 +307,10 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
     }
 
     const parsed = parseTitle(title);
-    const garment = override?.garment ?? parsed?.garment ?? garmentFromCategories(product, categoryKind);
+    const garment =
+      override?.garment ??
+      parsed?.garment ??
+      product.categories.map((c) => garmentOnly.get(c.id)).find(Boolean);
     const designName = override?.design ?? parsed?.design;
     if (!garment || !designName || !garmentByCode.has(garment)) {
       report.unparsedTitles.push({ id: product.id, title, permalink: product.permalink });
@@ -304,6 +343,52 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
   }
   report.unknownColours = [...knownColourMisses].sort();
   report.unknownSizes = [...knownSizeMisses].sort();
+
+  // ── Categories, pass 2: themes and per-design categories (needs the products) ──
+  const memberNames = new Map<number, string[]>();
+  for (const pick of picks) {
+    for (const c of pick.product.categories)
+      memberNames.set(c.id, [...(memberNames.get(c.id) ?? []), pick.designName]);
+  }
+  const hasChildren = new Set(snapshot.categories.map((c) => c.parent).filter((p) => p !== 0));
+  // Flat categories with the same name on different garments ("T-Shirt Animal", "Cap Animals")
+  // form one group; a group holding two or more different designs is a theme.
+  const designsPerGroup = new Map<string, Set<string>>();
+  for (const cat of snapshot.categories) {
+    if (cat.parent !== 0 || hasChildren.has(cat.id) || garmentOnly.has(cat.id)) continue;
+    const key = categoryGroupKey(cat);
+    const set = designsPerGroup.get(key) ?? new Set<string>();
+    for (const n of memberNames.get(cat.id) ?? []) set.add(baseDesignKey(n));
+    designsPerGroup.set(key, set);
+  }
+  const categoryKind = new Map<number, CategoryKind>();
+  for (const cat of snapshot.categories) {
+    categoryKind.set(
+      cat.id,
+      classifyCategory(cat, categoriesById, mapping, memberNames, hasChildren, garmentOnly, designsPerGroup),
+    );
+  }
+  // Merge plural/singular theme variants ("animals" → "animal") and apply mapping.themeAliases.
+  const themeSlugs = new Set([...categoryKind.values()].map((k) => k.theme).filter((t): t is string => !!t));
+  const canonicalTheme = (slug: string): string => {
+    const aliased = mapping.themeAliases[slug] ?? slug;
+    return aliased.endsWith("s") && themeSlugs.has(aliased.slice(0, -1)) ? aliased.slice(0, -1) : aliased;
+  };
+  const themes = new Map<string, PlannedTheme>();
+  for (const cat of [...snapshot.categories].sort((a, b) => a.id - b.id)) {
+    const kind = categoryKind.get(cat.id)!;
+    if (!kind.theme) continue;
+    kind.theme = canonicalTheme(kind.theme);
+    const isCanonicalName = slugify(kind.themeName ?? "") === kind.theme;
+    const existing = themes.get(kind.theme);
+    if (!existing || (isCanonicalName && slugify(existing.name) !== kind.theme)) {
+      themes.set(kind.theme, {
+        slug: kind.theme,
+        name: kind.themeName ?? tidyTitle(kind.theme.replace(/-/g, " ")),
+        legacyWooCategoryId: existing?.legacyWooCategoryId ?? cat.id,
+      });
+    }
+  }
 
   // ── Group by design ──
   const groups = new Map<string, ProductPick[]>();
@@ -416,29 +501,27 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
   }
 
   // ── Category redirects ──
-  const productsByCategory = new Map<number, ProductPick[]>();
-  for (const pick of picks) {
-    for (const c of pick.product.categories) {
-      productsByCategory.set(c.id, [...(productsByCategory.get(c.id) ?? []), pick]);
-    }
-  }
   const garmentSlug = (code: GarmentCode) => garmentByCode.get(code)!.slug;
+  const designTarget = (key: string, garment?: GarmentCode): string | null => {
+    const slug = designSlugByKey.get(key);
+    const targets = slug ? listingTarget.get(slug) : undefined;
+    if (!targets) return null;
+    const g =
+      garment && targets.has(garment) ? garment : GARMENT_PREFERENCE.find((code) => targets.has(code))!;
+    return targets.get(g)!;
+  };
 
   const resolveCategory = (cat: WooCategory, seen = new Set<number>()): string | null => {
     if (seen.has(cat.id)) return null;
     seen.add(cat.id);
     const kind = categoryKind.get(cat.id) ?? {};
-    if (kind.garment && garmentByCode.has(kind.garment)) return `/shop/${garmentSlug(kind.garment)}`;
-    // A category whose products all share one design (Woo's per-design sub-categories) → that design.
-    const members = productsByCategory.get(cat.id) ?? [];
-    const keys = new Set(members.map((p) => designKey(p.designName)));
-    if (keys.size === 1 && !(kind.theme && cat.parent === 0)) {
-      const slug = designSlugByKey.get([...keys][0])!;
-      const targets = listingTarget.get(slug)!;
-      const g = GARMENT_PREFERENCE.find((code) => targets.has(code))!;
-      return targets.get(g)!;
+    if (kind.garmentOnly && kind.garment && garmentByCode.has(kind.garment)) {
+      return `/shop/${garmentSlug(kind.garment)}`;
     }
+    // A per-design category → that design, on the category's garment when it has one.
+    if (kind.designKeys?.length) return designTarget(kind.designKeys[0], kind.garment);
     if (kind.theme) return `/themes/${kind.theme}`;
+    if (kind.garment && garmentByCode.has(kind.garment)) return `/shop/${garmentSlug(kind.garment)}`;
     if (cat.slug === "uncategorized" || cat.slug === "uncategorised") return "/shop";
     const parent = categoriesById.get(cat.parent);
     return parent ? resolveCategory(parent, seen) : null;
@@ -486,6 +569,19 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
   for (const r of redirectList)
     report.redirectsBySource[r.source] = (report.redirectsBySource[r.source] ?? 0) + 1;
 
+  const imageUsers = new Map<string, string[]>();
+  for (const l of listings) {
+    for (const img of l.images) {
+      imageUsers.set(img.sourceUrl, [
+        ...(imageUsers.get(img.sourceUrl) ?? []),
+        `${l.designSlug} (${l.garmentCode})`,
+      ]);
+    }
+  }
+  report.sharedImages = [...imageUsers.entries()]
+    .filter(([, users]) => users.length > 1)
+    .map(([sourceUrl, users]) => ({ sourceUrl, listings: users }));
+
   report.designsOut = designs.length;
   report.listingsOut = listings.length;
   report.themes = [...themes.keys()].sort();
@@ -495,26 +591,71 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+/** Design key without a trailing "(1)", so "Wales (1)" and "Wales (2)" both match "Wales". */
+function baseDesignKey(name: string): string {
+  return designKey(name.replace(/\s*\(\d+\)\s*$/, ""));
+}
+
+/**
+ * What a Woo category is: a garment ("Hoodie"), a theme ("T-Shirt Animal" → animal),
+ * or a per-design category ("Sweatshirt Wales" → the Wales designs).
+ *
+ * Two shapes are supported: a category tree (top level = theme, children inherit it)
+ * and the flat "<garment> <theme>" naming the OnePac shop actually uses.
+ */
 function classifyCategory(
   cat: WooCategory,
   byId: Map<number, WooCategory>,
   mapping: Mapping,
-): { theme?: string; garment?: GarmentCode } {
-  if (mapping.garmentCategories[cat.slug]) return { garment: mapping.garmentCategories[cat.slug] };
+  memberNames: Map<number, string[]>,
+  hasChildren: Set<number>,
+  garmentOnly: Map<number, GarmentCode>,
+  designsPerGroup: Map<string, Set<string>>,
+): CategoryKind {
+  if (garmentOnly.has(cat.id)) return { garment: garmentOnly.get(cat.id), garmentOnly: true };
+  const name = decodeEntities(cat.name).trim();
+  const { garment, rest } = splitGarmentPrefix(name);
   if (cat.slug in mapping.categoryThemes) {
     const theme = mapping.categoryThemes[cat.slug];
-    return theme ? { theme } : {};
+    return theme ? { theme, themeName: tidyTitle(rest || name), garment } : { garment };
   }
-  const name = decodeEntities(cat.name);
-  for (const [code, re] of GARMENT_CATEGORY_HINTS)
-    if (re.test(name) || re.test(cat.slug)) return { garment: code };
   if (cat.slug === "uncategorized" || cat.slug === "uncategorised") return {};
-  // Top-level categories are themes; sub-categories inherit their top-level theme.
-  if (cat.parent === 0) return { theme: slugify(name) };
-  const top = findTopLevel(cat, byId);
-  if (!top) return {};
-  const topKind = classifyCategory(top, byId, mapping);
-  return topKind.theme ? { theme: topKind.theme } : {};
+
+  // Category tree: top-level categories are themes, sub-categories inherit their top-level theme.
+  if (cat.parent !== 0 || hasChildren.has(cat.id)) {
+    if (cat.parent === 0) return { theme: slugify(name), themeName: tidyTitle(name) };
+    // A sub-category holding a single design is that design's category.
+    const keys = [...new Set((memberNames.get(cat.id) ?? []).map(designKey))];
+    if (keys.length === 1) return { designKeys: keys };
+    const top = findTopLevel(cat, byId);
+    if (!top) return {};
+    const topKind = classifyCategory(
+      top,
+      byId,
+      mapping,
+      memberNames,
+      hasChildren,
+      garmentOnly,
+      designsPerGroup,
+    );
+    return topKind.theme ? { theme: topKind.theme, themeName: topKind.themeName } : {};
+  }
+
+  // Flat: a group (same name across garments) with ≥ 2 different designs is a theme;
+  // otherwise the category belongs to one design ("Sweatshirt Wales" → Wales (1) and (2)).
+  const base = rest || name;
+  const members = memberNames.get(cat.id) ?? [];
+  const groupDesigns = designsPerGroup.get(categoryGroupKey(cat))?.size ?? 0;
+  if (groupDesigns >= 2) return { theme: slugify(base), themeName: tidyTitle(base), garment };
+  if (members.length > 0) return { garment, designKeys: [...new Set(members.map(designKey))].sort() };
+  // Empty category: send it to its garment's shop page if it names one.
+  return { garment };
+}
+
+/** "T-Shirt Animal", "Cap Animals" and "Hoodie Front Animal" share the key "animal". */
+function categoryGroupKey(cat: WooCategory): string {
+  const { rest } = splitGarmentPrefix(decodeEntities(cat.name));
+  return designKey(rest || cat.name).replace(/s$/, "");
 }
 
 function findTopLevel(cat: WooCategory, byId: Map<number, WooCategory>): WooCategory | null {
@@ -538,13 +679,6 @@ function categoryPath(cat: WooCategory, byId: Map<number, WooCategory>, base: st
     current = current.parent ? byId.get(current.parent) : undefined;
   }
   return `/${[base, ...parts].filter(Boolean).join("/")}`;
-}
-
-function garmentFromCategories(
-  product: WooProduct,
-  kinds: Map<number, { theme?: string; garment?: GarmentCode }>,
-): GarmentCode | undefined {
-  return product.categories.map((c) => kinds.get(c.id)?.garment).find(Boolean);
 }
 
 function collectImages(

@@ -54,6 +54,8 @@ export function formatReport(r: TransformReport, load?: LoadResult, images?: Ima
   list(r.themeConflicts, (c) => `${c.design}: ${c.themes.join(", ")}`);
   h("Slug collisions (suffix added)");
   list(r.slugCollisions, (c) => `${c.slug}: ${c.designs.join(" / ")}`);
+  h("Photos used by more than one product (probably a wrong photo in WooCommerce)");
+  list(r.sharedImages, (i) => `${i.sourceUrl.split("/").pop()}: ${i.listings.join(", ")}`);
   h("Attribute values not mapped (add colourAliases / sizeAliases)");
   lines.push(
     `Colours: ${r.unknownColours.join(", ") || "none"}`,

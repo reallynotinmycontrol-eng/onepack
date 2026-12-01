@@ -161,3 +161,90 @@ describe("transform: report", () => {
     expect(transform(fixtureSnapshot, mapping, refs)).toEqual(plan);
   });
 });
+
+describe("transform: flat '<garment> <theme>' categories (the real OnePac shop)", () => {
+  const base = "https://onepac.shop";
+  const cat = (id: number, name: string, slug: string) => ({ id, name, slug, parent: 0, count: 0 });
+  const product = (id: number, name: string, slug: string, cats: number[]) => ({
+    id,
+    name,
+    slug,
+    permalink: `${base}/product/${slug}/`,
+    type: "variable",
+    status: "publish",
+    description: "",
+    short_description: "",
+    price: "49.99",
+    regular_price: "49.99",
+    categories: cats.map((c) => ({ id: c, name: String(c), slug: String(c) })),
+    tags: [],
+    images: [] as { id: number; src: string; alt: string }[],
+    attributes: [],
+    variations: [],
+  });
+  const flat = {
+    ...fixtureSnapshot,
+    categories: [
+      cat(1, "T-Shirt", "t-shirt"),
+      cat(2, "Hoodie Front", "hoodie-front"),
+      cat(3, "T-Shirt Animal", "t-shirt-animal"),
+      cat(4, "Cap Animals", "cap-animal"),
+      cat(5, "Hoodie Front Animal", "animal"), // the odd hoodie-front slug
+      cat(6, "Sweatshirt Wales", "sweatshirt-wales"),
+      cat(7, "Sweatshirt Countries", "sweatshirt-countries"),
+    ],
+    products: [
+      product(1, "DTG / DTF Print On Demand T-Shirt Lion", "tee-lion", [1, 3]),
+      product(2, "DTG / DTF Print On Demand T-Shirt Fox", "tee-fox", [1, 3]),
+      product(3, "DTG / DTF Print On Demand Cap Lion", "cap-lion", [4]),
+      product(4, "DTG / DTF Print On Demand Hoodie Front Lion", "hood-lion", [2, 5]),
+      product(5, "DTG / DTF Print On Demand Hoodie Front Fox", "hood-fox", [2, 5]),
+      product(6, "DTG / DTF Print On Demand Sweatshirt Wales (1)", "sweat-wales-1", [6, 7]),
+      product(7, "DTG / DTF Print On Demand Sweatshirt Wales (2)", "sweat-wales-2", [6, 7]),
+      product(8, "DTG / DTF Print On Demand Sweatshirt Kenya", "sweat-kenya", [7]),
+    ],
+    variations: {},
+    pages: [],
+    tags: [],
+  };
+  const flatPlan = transform(flat, mappingSchema.parse({}), refs);
+  const to = (from: string) => flatPlan.redirects.find((r) => r.fromPath === from)?.toPath;
+
+  it("strips the garment from category names and merges plurals into one theme", () => {
+    expect(flatPlan.themes.map((t) => [t.slug, t.name]).sort()).toEqual([
+      ["animal", "Animal"],
+      ["countries", "Countries"],
+    ]);
+    const theme = Object.fromEntries(flatPlan.designs.map((d) => [d.slug, d.themeSlug]));
+    expect(theme).toMatchObject({
+      lion: "animal",
+      fox: "animal",
+      "wales-1": "countries",
+      kenya: "countries",
+    });
+  });
+
+  it("treats garment-only categories as garments and per-design categories as designs", () => {
+    expect(to("/product-category/t-shirt")).toBe("/shop/t-shirt");
+    expect(to("/product-category/hoodie-front")).toBe("/shop/hoodie-front");
+    expect(to("/product-category/sweatshirt-wales")).toBe("/p/sweatshirt/wales-1");
+  });
+
+  it("sends every garment's theme category, including the odd hoodie-front slug, to the theme", () => {
+    expect(to("/product-category/t-shirt-animal")).toBe("/themes/animal");
+    expect(to("/product-category/cap-animal")).toBe("/themes/animal");
+    expect(to("/product-category/animal")).toBe("/themes/animal");
+    expect(flatPlan.report.unmappedUrls).toEqual([]);
+  });
+
+  it("reports photos used by more than one product", () => {
+    const withShared = structuredClone(flat);
+    const photo = { id: 9, src: `${base}/wp-content/uploads/east-coast.jpg`, alt: "" };
+    withShared.products[0].images = [photo];
+    withShared.products[1].images = [photo];
+    const report = transform(withShared, mappingSchema.parse({}), refs).report;
+    expect(report.sharedImages).toEqual([
+      { sourceUrl: photo.src, listings: ["lion (TSHIRT)", "fox (TSHIRT)"] },
+    ]);
+  });
+});

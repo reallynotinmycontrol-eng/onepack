@@ -74,7 +74,7 @@ export const fixtureSnapshot: Snapshot = snapshotSchema.parse({
     product(107, "Full Color Custom Hoodie Printing Rock &#038; Roll", "rock-roll-hoodie", [50]),
     product(108, "Gift Card", "gift-card", [60], { type: "simple", price: "50", regular_price: "50" }),
     product(109, "DTG / DTF Print On Demand T-Shirt Secret Draft", "secret-draft", [40], { status: "draft" }),
-    product(110, "DTG / DTF Print On Demand Cap Zürich Skyline", "zurich-skyline-cap", [40], {
+    product(110, "DTG / DTF Print On Demand Cap Zürich Skyline", "zurich-skyline-cap", [40, 50], {
       price: "35.00",
       regular_price: "35.00",
     }),

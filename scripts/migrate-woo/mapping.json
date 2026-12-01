@@ -5,7 +5,9 @@
   "products": {},
   "categoryThemes": {},
   "garmentCategories": {},
-  "pages": {},
+  "pages": {
+    "blog": "/"
+  },
   "paths": {},
   "licensing": {
     "extraKeywords": [],
