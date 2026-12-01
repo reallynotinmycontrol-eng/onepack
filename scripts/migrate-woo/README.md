@@ -22,6 +22,8 @@ All commands use the newest snapshot unless you pass `--snapshot <dir>`. Add `--
 | plan, apply | `DATABASE_URL` with garments seeded (`pnpm db:seed`)                                      |
 | images      | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` |
 
+**Behind an HTTPS proxy** (e.g. a Claude Code cloud session, where the proxy injects the key): Node's built-in `fetch` ignores `HTTPS_PROXY`, so run with `NODE_USE_ENV_PROXY=1` (Node ≥ 22.21), and set the `WOO_CONSUMER_*` variables to a placeholder such as `proxy-injected`.
+
 Snapshots live in `data/` (git-ignored) because they contain customer data. Never commit them.
 
 ## The loop
