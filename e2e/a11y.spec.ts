@@ -15,6 +15,7 @@ const pages = [
   "/contact",
   "/faq",
   "/shipping-returns",
+  "/studio",
 ];
 
 for (const path of pages) {
@@ -22,6 +23,8 @@ for (const path of pages) {
     await page.goto(path);
     // Wait for streamed content so axe never checks a half-rendered page.
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // The studio loads its editor in the browser after the page; check the finished page.
+    if (path === "/studio") await expect(page.locator("canvas[data-side=FRONT]")).toBeAttached();
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
       .analyze();
