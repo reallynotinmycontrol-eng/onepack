@@ -108,6 +108,31 @@ describe.skipIf(!url)("applyPlan (database)", () => {
     expect(downloads).toBe(10);
   });
 
+  it("lets two listings share a photo and copies it only once", async () => {
+    const shared = "https://onepac.shop/wp-content/uploads/shared-mockup.jpg";
+    const withShared = structuredClone(plan);
+    for (const l of withShared.listings.filter((x) => x.designSlug === "lion-heart")) {
+      l.images.push({ sourceUrl: shared, alt: "shared", colourCode: null, sortOrder: 99 });
+    }
+    const r = await applyPlan(db, withShared);
+    expect(r.images.created).toBe(2);
+    expect(await db.listingImage.count({ where: { sourceUrl: shared } })).toBe(2);
+
+    const jpeg = await sharp({ create: { width: 50, height: 50, channels: 3, background: "#000" } })
+      .jpeg()
+      .toBuffer();
+    let downloads = 0;
+    const fetchImpl = (async () => {
+      downloads++;
+      return new Response(new Uint8Array(jpeg));
+    }) as typeof fetch;
+    const result = await copyPendingImages(db, new MemoryStore(), {
+      publicUrl: "https://cdn.test",
+      fetchImpl,
+    });
+    expect([downloads, result.copied, result.remaining]).toEqual([1, 1, 0]);
+  });
+
   it("reports listings whose Woo product disappeared", async () => {
     const smaller = { ...plan, listings: plan.listings.filter((l) => l.legacyWooId !== 110) };
     const r = await applyPlan(db, smaller);

@@ -176,8 +176,8 @@ model ListingImage {
   id        String   @id @default(cuid())
   listingId String
   colourId  String?
-  /// Original URL the image was imported from (WooCommerce). Makes re-imports idempotent.
-  sourceUrl String   @unique
+  /// Original URL the image was imported from (WooCommerce). Unique per listing, which makes re-imports idempotent.
+  sourceUrl String
   /// R2 object key prefix; sizes live at <key>/<width>.webp
   r2Key     String?
   width     Int?
@@ -190,6 +190,8 @@ model ListingImage {
   listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
   colour  Colour? @relation(fields: [colourId], references: [id], onDelete: SetNull)
 
+  @@unique([listingId, sourceUrl])
+  @@index([sourceUrl])
   @@index([listingId, sortOrder])
 }
 

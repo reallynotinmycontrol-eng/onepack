@@ -130,12 +130,10 @@ export async function applyPlan(db: Db, plan: ImportPlan): Promise<LoadResult> {
             alt: img.alt,
             sortOrder: img.sortOrder,
           };
-          const had = await tx.listingImage.findUnique({
-            where: { sourceUrl: img.sourceUrl },
-            select: { id: true },
-          });
+          const key = { listingId_sourceUrl: { listingId: listing.id, sourceUrl: img.sourceUrl } };
+          const had = await tx.listingImage.findUnique({ where: key, select: { id: true } });
           await tx.listingImage.upsert({
-            where: { sourceUrl: img.sourceUrl },
+            where: key,
             create: { sourceUrl: img.sourceUrl, ...data },
             update: data,
           });
@@ -209,22 +207,25 @@ export async function copyPendingImages(
   opts: { publicUrl: string; concurrency?: number; fetchImpl?: typeof fetch; log?: (m: string) => void },
 ): Promise<ImageRunResult> {
   const log = opts.log ?? (() => {});
-  const pending = await db.listingImage.findMany({
-    where: { r2Key: null },
-    select: { id: true, sourceUrl: true },
-  });
+  const pending = await db.listingImage.findMany({ where: { r2Key: null }, select: { sourceUrl: true } });
+  const urls = [...new Set(pending.map((p) => p.sourceUrl))];
   const limit = pLimit(opts.concurrency ?? 4);
   const result: ImageRunResult = { copied: 0, failed: [], previewsSet: 0, remaining: 0 };
 
+  // One download per source URL, even when several listings use the same photo.
   await Promise.all(
-    pending.map((img) =>
+    urls.map((sourceUrl) =>
       limit(async () => {
         try {
-          const stored = await copyImage(img.sourceUrl, store, opts.fetchImpl);
-          await db.listingImage.update({ where: { id: img.id }, data: stored });
-          if (++result.copied % 50 === 0) log(`  ${result.copied}/${pending.length} images`);
+          const done = await db.listingImage.findFirst({
+            where: { sourceUrl, r2Key: { not: null } },
+            select: { r2Key: true, width: true, height: true },
+          });
+          const stored = done ?? (await copyImage(sourceUrl, store, opts.fetchImpl));
+          await db.listingImage.updateMany({ where: { sourceUrl, r2Key: null }, data: stored });
+          if (!done && ++result.copied % 50 === 0) log(`  ${result.copied}/${urls.length} images`);
         } catch (err) {
-          result.failed.push({ sourceUrl: img.sourceUrl, error: (err as Error).message });
+          result.failed.push({ sourceUrl, error: (err as Error).message });
         }
       }),
     ),
