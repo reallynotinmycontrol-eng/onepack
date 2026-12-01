@@ -1,0 +1,523 @@
+// OnePac shop — data model (CLAUDE.md section 4).
+//
+// Conventions
+// - Money is stored as integer Rappen (CHF minor units): 4999 = CHF 49.99. Never floats.
+// - Prices are CHF including VAT. The VAT rate lives in Setting, in basis points (810 = 8.1%).
+// - Physical lengths are stored in millimetres (Int). The UI shows cm.
+// - SKUs are not stored on GarmentVariant. They are derived per listing
+//   (OP-<GARMENT>-<DESIGNNO>-<COLOUR>-<SIZE>, see src/lib/sku.ts) and frozen on OrderItem.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catalogue
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum PrintSide {
+  FRONT
+  BACK
+}
+
+model Garment {
+  id                  String   @id @default(cuid())
+  /// Short uppercase code used in SKUs, e.g. TSHIRT, HOODIEF, CAP.
+  code                String   @unique
+  slug                String   @unique
+  name                String
+  /// Base price in Rappen, VAT included.
+  basePriceRappen     Int
+  /// URL of the GLB model for the 3D studio (R2). Null until a model exists.
+  modelUrl            String?
+  studioEnabled       Boolean  @default(false)
+  active              Boolean  @default(true)
+  sortOrder           Int      @default(0)
+  /// Template used to generate listing descriptions (replaces the broken Woo copy).
+  descriptionTemplate String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  printAreas     GarmentPrintArea[]
+  variants       GarmentVariant[]
+  listings       Listing[]
+  customisations Customisation[]
+}
+
+model GarmentPrintArea {
+  id        String    @id @default(cuid())
+  garmentId String
+  side      PrintSide
+  widthMm   Int
+  heightMm  Int
+  garment   Garment   @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+
+  @@unique([garmentId, side])
+}
+
+model Colour {
+  id        String  @id @default(cuid())
+  /// Uppercase code used in SKUs, e.g. BLACK.
+  code      String  @unique
+  name      String  @unique
+  hex       String
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  variants       GarmentVariant[]
+  customisations Customisation[]
+}
+
+model Size {
+  id        String  @id @default(cuid())
+  /// S, M, L, XL. Also used in SKUs.
+  code      String  @unique
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  variants GarmentVariant[]
+}
+
+/// One purchasable blank: garment × colour × size.
+model GarmentVariant {
+  id               String  @id @default(cuid())
+  garmentId        String
+  colourId         String
+  sizeId           String
+  /// Optional per-variant adjustment on top of Garment.basePriceRappen (e.g. XL +200).
+  priceDeltaRappen Int     @default(0)
+  active           Boolean @default(true)
+
+  garment    Garment     @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  colour     Colour      @relation(fields: [colourId], references: [id], onDelete: Restrict)
+  size       Size        @relation(fields: [sizeId], references: [id], onDelete: Restrict)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([garmentId, colourId, sizeId])
+  @@index([colourId])
+  @@index([sizeId])
+}
+
+model Theme {
+  id                  String   @id @default(cuid())
+  slug                String   @unique
+  name                String
+  description         String?
+  sortOrder           Int      @default(0)
+  /// WooCommerce category ID this theme was migrated from.
+  legacyWooCategoryId Int?     @unique
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  designs Design[]
+}
+
+model Design {
+  id                 String   @id @default(cuid())
+  /// Human design number used in SKUs (zero-padded to 3 digits there).
+  number             Int      @unique
+  title              String
+  slug               String   @unique
+  themeId            String?
+  /// Print-ready artwork (R2 key/URL). TODO(onepac): originals pending; may be null after migration.
+  artworkUrl         String?
+  previewUrl         String?
+  tags               String[] @default([])
+  active             Boolean  @default(true)
+  /// Licensed-brand designs (NBA, Batman, …) are imported hidden (CLAUDE.md rule 5.6).
+  hiddenForLicensing Boolean  @default(false)
+  licensingNote      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  theme      Theme?      @relation(fields: [themeId], references: [id], onDelete: SetNull)
+  listings   Listing[]
+  orderItems OrderItem[]
+
+  @@index([themeId])
+  @@index([active, hiddenForLicensing])
+}
+
+/// Design × garment = one product page (/p/[garment]/[design]).
+model Listing {
+  id             String   @id @default(cuid())
+  designId       String
+  garmentId      String
+  active         Boolean  @default(true)
+  description    String?
+  seoTitle       String?
+  seoDescription String?
+  /// WooCommerce product ID / URL this listing replaces (for redirects and re-runs).
+  legacyWooId    Int?     @unique
+  legacyUrl      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  design     Design      @relation(fields: [designId], references: [id], onDelete: Cascade)
+  garment    Garment     @relation(fields: [garmentId], references: [id], onDelete: Restrict)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([designId, garmentId])
+  @@index([garmentId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Studio
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum UploadStatus {
+  /// Presigned URL issued, file not yet confirmed in R2.
+  PENDING
+  /// Type and pixel size checked by the server.
+  READY
+  REJECTED
+}
+
+model Upload {
+  id           String       @id @default(cuid())
+  /// Object key in R2.
+  r2Key        String       @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int?
+  widthPx      Int?
+  heightPx     Int?
+  status       UploadStatus @default(PENDING)
+  /// Admin "uploads review" queue.
+  reviewedAt   DateTime?
+  reviewNote   String?
+  createdAt    DateTime     @default(now())
+
+  customisations Customisation[]
+
+  @@index([status, createdAt])
+}
+
+enum PrintFileStatus {
+  NOT_REQUIRED
+  QUEUED
+  RENDERING
+  DONE
+  FAILED
+}
+
+/// Studio output for one garment in one colour.
+model Customisation {
+  id             String   @id @default(cuid())
+  garmentId      String
+  colourId       String
+  /// Customer ticked "I accept a blurry print" (some layer < 150 DPI).
+  lowDpiAccepted Boolean  @default(false)
+  /// Lowest DPI over all layers and sides; drives the admin flag.
+  minDpi         Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  garment    Garment             @relation(fields: [garmentId], references: [id], onDelete: Restrict)
+  colour     Colour              @relation(fields: [colourId], references: [id], onDelete: Restrict)
+  sides      CustomisationSide[]
+  uploads    Upload[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+}
+
+model CustomisationSide {
+  id              String          @id @default(cuid())
+  customisationId String
+  side            PrintSide
+  /// Fabric.js canvas JSON.
+  fabricJson      Json
+  /// Per-layer info, e.g. [{ "layerId": "…", "uploadId": "…", "dpi": 212 }].
+  layers          Json            @default("[]")
+  /// Browser-captured 3D snapshot (R2 URL).
+  previewUrl      String?
+  /// 3543 × 4724 px transparent PNG rendered by the job queue after payment.
+  printFileUrl    String?
+  printFileStatus PrintFileStatus @default(NOT_REQUIRED)
+  printFileError  String?
+
+  customisation Customisation @relation(fields: [customisationId], references: [id], onDelete: Cascade)
+
+  @@unique([customisationId, side])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cart and checkout
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Guest cart, identified by an httpOnly cookie holding the id.
+model Cart {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  expiresAt DateTime
+
+  items     CartItem[]
+  checkouts CheckoutAttempt[]
+
+  @@index([expiresAt])
+}
+
+/// Exactly one of listingId / customisationId is set (enforced in the service layer).
+/// No price columns on purpose: prices are always recomputed on the server (rule 5.1).
+model CartItem {
+  id              String   @id @default(cuid())
+  cartId          String
+  variantId       String
+  listingId       String?
+  customisationId String?
+  quantity        Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  cart          Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant       GarmentVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  listing       Listing?       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  customisation Customisation? @relation(fields: [customisationId], references: [id], onDelete: Cascade)
+
+  @@index([cartId])
+}
+
+enum CheckoutStatus {
+  OPEN
+  COMPLETED
+  EXPIRED
+}
+
+/// Server-priced snapshot taken when a Stripe Checkout Session is created.
+/// The webhook builds the Order from this snapshot, never from client data.
+model CheckoutAttempt {
+  id                      String         @id @default(cuid())
+  cartId                  String?
+  stripeCheckoutSessionId String         @unique
+  status                  CheckoutStatus @default(OPEN)
+  /// Priced lines, shipping and VAT as computed by the server (validated with zod on read).
+  snapshot                Json
+  totalRappen             Int
+  termsAcceptedAt         DateTime
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  cart  Cart?  @relation(fields: [cartId], references: [id], onDelete: SetNull)
+  order Order?
+}
+
+/// Processed Stripe webhook events: makes the webhook idempotent on event.id (rule 5.2).
+model StripeEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Orders
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum OrderStatus {
+  PAID
+  IN_PRINT
+  READY_FOR_PICKUP
+  SHIPPED
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum FulfilmentMethod {
+  SHIPPING
+  PICKUP
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  /// Public order number, e.g. OP-2026-00042. Used in /order/[number].
+  number                String      @unique
+  status                OrderStatus @default(PAID)
+  checkoutAttemptId     String?     @unique
+  stripePaymentIntentId String?     @unique
+
+  email          String
+  name           String
+  phone          String?
+  fulfilment     FulfilmentMethod
+  shipLine1      String?
+  shipLine2      String?
+  shipPostalCode String?
+  shipCity       String?
+  /// ISO 3166-1 alpha-2.
+  shipCountry    String?
+
+  currency           String  @default("CHF")
+  subtotalRappen     Int
+  shippingRappen     Int
+  /// VAT contained in the total (prices include VAT). 0 if not VAT registered.
+  vatRappen          Int
+  totalRappen        Int
+  /// Snapshot of the VAT setting at payment time.
+  vatRateBasisPoints Int
+  vatRegistered      Boolean
+  shippingRateName   String
+
+  /// Some layer is under 150 DPI and the customer accepted a blurry print.
+  lowDpiFlag     Boolean  @default(false)
+  trackingNumber String?
+  internalNote   String?
+  paidAt         DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  checkoutAttempt CheckoutAttempt? @relation(fields: [checkoutAttemptId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+/// Frozen snapshot of what was bought. Foreign keys are kept for navigation only
+/// and may become null if the catalogue changes later.
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+
+  sku                       String
+  garmentName               String
+  designTitle               String?
+  colourName                String
+  sizeCode                  String
+  quantity                  Int
+  unitPriceRappen           Int
+  secondSideSurchargeRappen Int     @default(0)
+  lineTotalRappen           Int
+  lowDpi                    Boolean @default(false)
+
+  variantId       String?
+  listingId       String?
+  designId        String?
+  customisationId String?
+
+  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant       GarmentVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  listing       Listing?        @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  design        Design?         @relation(fields: [designId], references: [id], onDelete: SetNull)
+  customisation Customisation?  @relation(fields: [customisationId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Shipping
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ShippingZone {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  /// ISO 3166-1 alpha-2 codes. ["*"] = rest of the world.
+  countries String[]
+  sortOrder Int      @default(0)
+
+  rates ShippingRate[]
+}
+
+model ShippingRate {
+  id             String           @id @default(cuid())
+  zoneId         String
+  name           String
+  method         FulfilmentMethod @default(SHIPPING)
+  priceRappen    Int
+  /// Free shipping when the subtotal reaches this amount. Null = never.
+  freeFromRappen Int?
+  minDays        Int?
+  maxDays        Int?
+  active         Boolean          @default(true)
+  sortOrder      Int              @default(0)
+
+  zone ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@unique([zoneId, name])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Admin, audit, redirects, settings
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum AdminRole {
+  OWNER
+  PRODUCTION
+}
+
+model AdminUser {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  role          AdminRole
+  /// argon2/bcrypt hash; null until the user sets a password via an invite link.
+  passwordHash  String?
+  /// Encrypted TOTP secret (2FA is required for /admin).
+  totpSecretEnc String?
+  totpEnabled   Boolean   @default(false)
+  active        Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  /// e.g. "order.status_changed", "design.updated", "setting.updated".
+  action     String
+  entityType String
+  entityId   String
+  data       Json?
+  createdAt  DateTime @default(now())
+
+  actor AdminUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+enum RedirectSource {
+  WOO_PRODUCT
+  WOO_CATEGORY
+  WOO_PAGE
+  MANUAL
+}
+
+model Redirect {
+  id         String         @id @default(cuid())
+  /// Path only, normalised: leading slash, no trailing slash, lowercase.
+  fromPath   String         @unique
+  toPath     String
+  statusCode Int            @default(301)
+  source     RedirectSource @default(MANUAL)
+  hits       Int            @default(0)
+  lastHitAt  DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+}
+
+/// 404s on paths with no redirect, so the admin can add the missing ones.
+model RedirectMiss {
+  id        String   @id @default(cuid())
+  path      String   @unique
+  hits      Int      @default(1)
+  firstSeen DateTime @default(now())
+  lastSeen  DateTime @default(now())
+}
+
+/// Key/value settings edited in admin. Keys and value shapes are defined in src/lib/settings.ts.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
