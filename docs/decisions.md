@@ -24,3 +24,4 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 ## 2026-12-01: Build module by module
 
 - **Replaced the 20-day schedule with a module-by-module plan** (CLAUDE.md section 11). Each module has a "done when" list and the OnePac input it needs, and is finished, tested and on staging before the next one starts. Tests are written inside each module instead of in a separate QA phase. Why: the agency asked to drop day-based scheduling, and several modules depend on client input whose arrival date is unknown.
+- **The staging deploy skips itself while the `DEPLOY_HOST` secret is unset**, so `main` stays green before the server exists. The check reads repository secrets, so keep the `DEPLOY_*` secrets at repository level, not only on the environment.

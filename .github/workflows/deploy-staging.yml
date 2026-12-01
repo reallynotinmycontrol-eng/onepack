@@ -66,8 +66,27 @@ jobs:
           cache-from: type=gha,scope=migrate
           cache-to: type=gha,mode=max,scope=migrate
 
+  # Skip deploying (instead of failing) until the server exists and DEPLOY_HOST is set
+  # as a repository secret.
+  server-check:
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -n "$DEPLOY_HOST" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_HOST secret is not set; skipping the staging deploy."
+          fi
+
   deploy:
-    needs: build
+    needs: [build, server-check]
+    if: needs.server-check.outputs.enabled == 'true'
     uses: ./.github/workflows/deploy-to-server.yml
     with:
       target: staging

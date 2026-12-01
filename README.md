@@ -92,7 +92,7 @@ Migrations are **not** rolled back, so write them backward compatible: add colum
 
 ### GitHub settings
 
-- **Secrets** (repo or per environment): `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key of a deploy-only key pair), `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <host>`).
+- **Repository secrets:** `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key of a deploy-only key pair), `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <host>`). Until `DEPLOY_HOST` is set, pushes to `main` still run CI and publish images but skip the staging deploy.
 - **Variables** (optional): `DEPLOY_PATH` (default `/opt/onepac`), `NEXT_PUBLIC_SITE_URL`.
 - **Environments:** create `staging` and `production`; give `production` required reviewers.
 
