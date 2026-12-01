@@ -3,7 +3,21 @@ import { expect, test } from "@playwright/test";
 
 // Automated WCAG 2.x A/AA checks (CLAUDE.md rule 5.7). Catches a subset of issues;
 // keyboard behaviour is tested separately below.
-for (const path of ["/", "/styleguide"]) {
+const pages = [
+  "/",
+  "/styleguide",
+  "/shop",
+  "/shop/t-shirt",
+  "/themes",
+  "/themes/africa",
+  "/p/t-shirt/afro-pride",
+  "/about",
+  "/contact",
+  "/faq",
+  "/shipping-returns",
+];
+
+for (const path of pages) {
   test(`${path} has no axe violations`, async ({ page }) => {
     await page.goto(path);
     // Wait for streamed content so axe never checks a half-rendered page.

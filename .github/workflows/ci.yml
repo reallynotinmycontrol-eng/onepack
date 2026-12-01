@@ -23,8 +23,9 @@ jobs:
           --health-cmd "pg_isready -U onepac" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://onepac:onepac@localhost:5432/onepac
-      # The migration's DB test wipes catalogue tables; fine on CI's throwaway database.
-      TEST_DATABASE_URL: postgresql://onepac:onepac@localhost:5432/onepac
+      # Integration tests wipe catalogue tables, so they get their own database;
+      # the browser tests use the seeded one above.
+      TEST_DATABASE_URL: postgresql://onepac:onepac@localhost:5432/onepac_test
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
@@ -39,11 +40,19 @@ jobs:
           pnpm db:deploy
           pnpm db:seed
           pnpm db:seed
+      - name: Prepare the integration-test database
+        run: |
+          PGPASSWORD=onepac psql -h localhost -U onepac -d onepac -c "CREATE DATABASE onepac_test"
+          DATABASE_URL="$TEST_DATABASE_URL" pnpm db:deploy
+          DATABASE_URL="$TEST_DATABASE_URL" pnpm db:seed
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm test
-      - run: pnpm build
+      - name: Build (with an unreachable database, to prove pages never query it at build time)
+        run: pnpm build
+        env:
+          DATABASE_URL: postgresql://nobody:unused@127.0.0.1:1/none
       - name: Browser tests (Playwright + axe)
         run: |
           pnpm exec playwright install --with-deps chromium

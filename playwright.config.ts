@@ -1,9 +1,11 @@
+import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 
 /**
  * Browser tests run against the production build: `pnpm build && pnpm test:e2e`.
+ * They need DATABASE_URL pointing at a freshly seeded database (sample catalogue).
  */
 export default defineConfig({
   testDir: "e2e",
