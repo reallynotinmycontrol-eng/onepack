@@ -1,36 +1,166 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OnePac shop
 
-## Getting Started
+Custom-coded print-on-demand shop for [OnePac](https://onepac.shop) (Zürich), replacing WordPress/WooCommerce. Includes a 3D Design Studio.
 
-First, run the development server:
+- **Project brief and hard rules:** [`CLAUDE.md`](CLAUDE.md). Read it first.
+- **Architecture plan:** `docs/architecture.md` (TODO: export from the architecture artifact into this repo).
+- **Decision log:** [`docs/decisions.md`](docs/decisions.md)
+
+Stack: Next.js 16 (App Router) · TypeScript strict · Tailwind 4 · PostgreSQL + Prisma 7 · zod · Vitest · pnpm · Docker Compose + Caddy on a Hostinger VPS, behind Cloudflare.
+
+---
+
+## Local development
+
+Requirements: Node 22+, pnpm 10 (`corepack enable`), PostgreSQL 16+ (local install, or Docker as below).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install                 # also runs `prisma generate`
+cp .env.example .env         # then fill in DATABASE_URL at least
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Start a throwaway Postgres if you don't have one:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+docker run -d --name onepac-pg -p 5432:5432 -e POSTGRES_USER=onepac -e POSTGRES_PASSWORD=onepac -e POSTGRES_DB=onepac postgres:17-alpine
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm db:migrate              # apply migrations (and create new ones after schema changes)
+pnpm db:seed                 # garments, colours, sizes, shipping, settings + 3 themes / 5 sample designs
+pnpm dev                     # http://localhost:3000, health check at /api/health
+```
 
-## Learn More
+| Script                     | What it does                                                           |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit. |
+| `pnpm test` / `test:watch` | Vitest                                                                 |
+| `pnpm format`              | Prettier (with Tailwind class sorting)                                 |
+| `pnpm db:migrate`          | `prisma migrate dev`                                                   |
+| `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                              |
+| `pnpm db:seed`             | idempotent seed; safe to re-run                                        |
+| `pnpm db:studio`           | Prisma Studio                                                          |
 
-To learn more about Next.js, take a look at the following resources:
+### Layout
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+prisma/              schema, migrations, seed
+src/app/             routes (App Router)
+src/lib/             server and shared logic: db, env, money, sku, dpi, settings
+src/content/         all user-facing strings (English now, German later)
+src/generated/       Prisma client (generated, git-ignored)
+deploy/              server scripts: deploy, rollback, backup, restore + env templates
+.github/workflows/   CI, build → GHCR → staging, manual production deploy
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Conventions: money is integer Rappen (`4999` = CHF 49.99), VAT is basis points from settings (`810` = 8.1%), lengths are millimetres. Placeholders waiting on OnePac are marked `TODO(onepac): …` (`grep -rn "TODO(onepac)"`).
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Environment variables
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+App variables are listed and explained in [`.env.example`](.env.example) and validated at startup by `src/lib/env.ts`. Secrets live only in `.env` files on your machine or the server, never in git, logs or chat.
+
+| File                            | Where        | Purpose                                                                                                    |
+| ------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `.env`                          | your machine | local dev (from `.env.example`)                                                                            |
+| `/opt/onepac/.env`              | server       | Compose variables: image names, tags, DB passwords, staging basic auth (from `deploy/compose.env.example`) |
+| `/opt/onepac/.env.production`   | server       | production app env (from `.env.example`)                                                                   |
+| `/opt/onepac/.env.staging`      | server       | staging app env (Stripe **test** keys)                                                                     |
+| `/opt/onepac/deploy/backup.env` | server       | backup bucket credentials + age public key (from `deploy/backup.env.example`)                              |
+
+`NEXT_PUBLIC_*` values are baked into the image at build time (set the `NEXT_PUBLIC_SITE_URL` repo variable if it should differ from `https://onepac.shop`).
+
+---
+
+## Deploy
+
+```
+push to main ──► CI ──► build app + migrate images ──► GHCR (tag = commit SHA) ──► deploy to staging
+Actions ▸ "Deploy to production" ▸ enter a SHA that's on staging ──► deploy to production
+```
+
+`deploy/deploy.sh <production|staging> <sha>` runs on the server: pull images → start DB → run migrations → swap the app container → wait for `/api/health` → reload Caddy. If the new app isn't healthy within 120 s it switches back to the previous tag and the workflow fails. The server never builds anything.
+
+Manual rollback (on the server):
+
+```bash
+cd /opt/onepac && deploy/rollback.sh production
+```
+
+Migrations are **not** rolled back, so write them backward compatible: add columns first, deploy, then drop old ones in a later release.
+
+### GitHub settings
+
+- **Secrets** (repo or per environment): `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (private key of a deploy-only key pair), `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan -t ed25519 <host>`).
+- **Variables** (optional): `DEPLOY_PATH` (default `/opt/onepac`), `NEXT_PUBLIC_SITE_URL`.
+- **Environments:** create `staging` and `production`; give `production` required reviewers.
+
+### First-time server setup (Hostinger KVM 1, Ubuntu LTS)
+
+1. Create a `deploy` user with your SSH key, disable password login, and enable the firewall (`ufw allow OpenSSH 80/tcp 443/tcp 443/udp`).
+2. Install Docker Engine + Compose plugin and add `deploy` to the `docker` group. Install `age` (`apt install age`).
+3. Add a 2 GB swap file:
+
+   ```bash
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+
+4. Log in to GHCR once with a fine-grained token that has `read:packages` only: `docker login ghcr.io -u <github-user>`.
+5. `sudo mkdir -p /opt/onepac/deploy && sudo chown -R deploy: /opt/onepac`, then create the four env files from the table above (`chmod 600`).
+6. Cloudflare: proxied A records for `onepac.shop`, `www`, `staging` → server IP. SSL/TLS mode **Full (strict)**.
+7. Run the **Build and deploy to staging** workflow. For production, run **Deploy to production**. After the first production deploy, load reference data:
+
+   ```bash
+   cd /opt/onepac && docker compose --profile tools run --rm migrate prisma db seed
+   ```
+
+Staging is under the `staging` profile. Stop it after launch with `docker compose --profile staging stop app-staging db-staging`.
+
+---
+
+## Backups
+
+Nightly encrypted `pg_dump` to a separate R2 bucket, kept 30 days. Hostinger's weekly snapshots come on top.
+
+1. Create an R2 bucket `onepac-backups` and an API token scoped to it (Object Read & Write).
+2. Add a lifecycle rule on the bucket: delete objects with prefix `postgres/` after 30 days.
+3. Generate a key pair **on your own machine**: `age-keygen -o onepac-backup.key`. Store the key file in the password manager. Put only the public key (`age1…`) in `backup.env`.
+4. Add a crontab entry for `deploy`:
+
+   ```
+   15 2 * * * /opt/onepac/deploy/backup.sh >> /var/log/onepac-backup.log 2>&1
+   ```
+
+   Optionally set `BACKUP_HEARTBEAT_URL` so a missed backup raises an alert.
+
+### Restore from backup
+
+1. Download the backup you want (see the comment at the top of `deploy/restore.sh`) and copy the age private key to the server temporarily.
+2. **Rehearse on staging first:**
+
+   ```bash
+   cd /opt/onepac && docker compose --profile staging up -d db-staging
+   ```
+
+   ```bash
+   deploy/restore.sh onepac-<timestamp>.dump.age ~/onepac-backup.key db-staging --yes-overwrite
+   ```
+
+3. For production, stop the app, restore, and start it again:
+
+   ```bash
+   docker compose stop app
+   ```
+
+   ```bash
+   deploy/restore.sh onepac-<timestamp>.dump.age ~/onepac-backup.key db --yes-overwrite
+   ```
+
+   ```bash
+   docker compose up -d app
+   ```
+
+4. Delete the private key from the server: `shred -u ~/onepac-backup.key`.
+
+Restores run in a single transaction, so a failed restore leaves the database unchanged.
