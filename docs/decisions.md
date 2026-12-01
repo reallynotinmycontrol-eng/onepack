@@ -25,3 +25,13 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 
 - **Replaced the 20-day schedule with a module-by-module plan** (CLAUDE.md section 11). Each module has a "done when" list and the OnePac input it needs, and is finished, tested and on staging before the next one starts. Tests are written inside each module instead of in a separate QA phase. Why: the agency asked to drop day-based scheduling, and several modules depend on client input whose arrival date is unknown.
 - **The staging deploy skips itself while the `DEPLOY_HOST` secret is unset**, so `main` stays green before the server exists. The check reads repository secrets, so keep the `DEPLOY_*` secrets at repository level, not only on the environment.
+
+## 2026-12-01: Module 2, design system
+
+- **Brand values are provisional.** The client demo (onepac-creative-studio.fondmole10.chatgpt.site) could not be reached: this environment's network blocks it, and a separate fetch could not resolve the host at all. All colours and fonts live in `src/app/globals.css` and the font setup in `src/app/layout.tsx`, marked `TODO(onepac)`, so swapping in the real values is a one-file change.
+- **Semantic tokens only** (`bg`, `surface`, `fg`, `primary`, `danger`, ...). Components never use raw hex values or Tailwind's default palette.
+- **Contrast is enforced by a unit test** that reads the real token values from `globals.css` and checks every text/background pair for WCAG AA (4.5:1 text, 3:1 borders and focus ring). The focus colour was chosen to stay at least 3.2:1 on cream, surface and dark green.
+- **Playwright + axe** check every page for WCAG 2.2 A/AA violations and test keyboard behaviour (skip link, mobile menu, colour swatches), on a desktop and a mobile viewport, against the standalone build.
+- **`images.unoptimized: true`.** Next's image optimiser runs sharp per request, which the brief rules out. The import script and upload job will write ready-made WebP sizes to R2 instead.
+- **`/styleguide`** is a living style guide, hidden in production unless `ENABLE_STYLEGUIDE=true` (turn it on for staging reviews).
+- **Garment colour picker uses native radio buttons**, so arrow keys and screen readers work without custom code. Check marks pick black or white by contrast (`mostReadable`), which also fixes the demo's "invisible text on dark garments" bug class for the studio later.

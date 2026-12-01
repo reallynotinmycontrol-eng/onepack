@@ -34,7 +34,8 @@ pnpm dev                     # http://localhost:3000, health check at /api/healt
 | Script                     | What it does                                                           |
 | -------------------------- | ---------------------------------------------------------------------- |
 | `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit. |
-| `pnpm test` / `test:watch` | Vitest                                                                 |
+| `pnpm test` / `test:watch` | Vitest unit tests                                                      |
+| `pnpm test:e2e`            | Playwright browser + accessibility tests (run `pnpm build` first)      |
 | `pnpm format`              | Prettier (with Tailwind class sorting)                                 |
 | `pnpm db:migrate`          | `prisma migrate dev`                                                   |
 | `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                              |
@@ -47,7 +48,9 @@ pnpm dev                     # http://localhost:3000, health check at /api/healt
 prisma/              schema, migrations, seed
 src/app/             routes (App Router)
 src/lib/             server and shared logic: db, env, money, sku, dpi, settings
+src/components/      UI primitives (ui/), layout, product card; see /styleguide
 src/content/         all user-facing strings (English now, German later)
+e2e/                 Playwright tests
 src/generated/       Prisma client (generated, git-ignored)
 deploy/              server scripts: deploy, rollback, backup, restore + env templates
 .github/workflows/   CI, build → GHCR → staging, manual production deploy
