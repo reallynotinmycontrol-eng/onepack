@@ -71,6 +71,7 @@ model Colour {
 
   variants       GarmentVariant[]
   customisations Customisation[]
+  listingImages  ListingImage[]
 }
 
 model Size {
@@ -159,13 +160,37 @@ model Listing {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  design     Design      @relation(fields: [designId], references: [id], onDelete: Cascade)
-  garment    Garment     @relation(fields: [garmentId], references: [id], onDelete: Restrict)
+  design     Design         @relation(fields: [designId], references: [id], onDelete: Cascade)
+  garment    Garment        @relation(fields: [garmentId], references: [id], onDelete: Restrict)
+  images     ListingImage[]
   cartItems  CartItem[]
   orderItems OrderItem[]
 
   @@unique([designId, garmentId])
   @@index([garmentId])
+}
+
+/// Product photo / mock-up for a listing, optionally for one colour.
+/// Resized WebP versions are made once by the import job (never per request).
+model ListingImage {
+  id        String   @id @default(cuid())
+  listingId String
+  colourId  String?
+  /// Original URL the image was imported from (WooCommerce). Makes re-imports idempotent.
+  sourceUrl String   @unique
+  /// R2 object key prefix; sizes live at <key>/<width>.webp
+  r2Key     String?
+  width     Int?
+  height    Int?
+  alt       String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  colour  Colour? @relation(fields: [colourId], references: [id], onDelete: SetNull)
+
+  @@index([listingId, sortOrder])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
