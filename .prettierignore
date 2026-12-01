@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+src/generated/
+prisma/migrations/
+.next/
+data/
+coverage/
+AGENTS.md
+CLAUDE.md
