@@ -1,0 +1,557 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ColourSwatches } from "@/components/ui/colour-swatches";
+import { Checkbox, Select } from "@/components/ui/field";
+import { t } from "@/content/strings";
+import { contrastRatio, mostReadable } from "@/lib/color";
+import { cn } from "@/lib/cn";
+import { formatChf } from "@/lib/money";
+import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side } from "@/lib/studio/geometry";
+import type { StudioConfig } from "@/lib/studio/config";
+import { Mockup } from "./mockup";
+import { useFabricStudio, type LayerInfo } from "./use-fabric-studio";
+
+export interface StudioFont {
+  id: string;
+  label: string;
+  /** CSS font-family from next/font (hashed name + fallback). */
+  family: string;
+}
+
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+const TEXT_SWATCHES = [
+  { name: "Black", hex: "#111111" },
+  { name: "White", hex: "#ffffff" },
+  { name: "Cream", hex: "#f6f1e7" },
+  { name: "Dark green", hex: "#1f3d2b" },
+  { name: "Red", hex: "#b3261e" },
+  { name: "Yellow", hex: "#f5c518" },
+];
+
+/** Reads the pixel width of a raster file; SVGs are vectors (null). */
+async function measure(file: File, url: string): Promise<number | null> {
+  if (file.type === "image/svg+xml") return null;
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return img.naturalWidth;
+}
+
+export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: StudioFont[] }) {
+  const [colourCode, setColourCode] = useState(config.colours[0]?.code ?? "");
+  const colour = config.colours.find((c) => c.code === colourCode) ?? config.colours[0];
+  const garmentHex = colour?.hex ?? "#ffffff";
+  const studio = useFabricStudio({ areas: config.areas, garmentHex, fonts: fonts.map((f) => f.family) });
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [acceptBlurry, setAcceptBlurry] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const editorHelpId = useId();
+
+  // Load the studio fonts before they are drawn on the canvas.
+  useEffect(() => {
+    for (const f of fonts) void document.fonts.load(`72px ${f.family}`);
+  }, [fonts]);
+
+  const allLayers = [...studio.layers.FRONT, ...studio.layers.BACK];
+  const blurry = allLayers.filter((l) => layerDpiRating(l.dpi) === "blurry");
+  const usedSides = SIDES.filter((s) => studio.layers[s].length > 0);
+  const total = config.price.fromRappen + (usedSides.length > 1 ? config.secondSideSurchargeRappen : 0);
+
+  // Preview snapshots, refreshed shortly after edits.
+  const [previews, setPreviews] = useState<Record<Side, string | null>>({ FRONT: null, BACK: null });
+  const { snapshot, renderTick } = studio;
+  useEffect(() => {
+    const id = window.setTimeout(
+      () => setPreviews({ FRONT: snapshot("FRONT", 0.4), BACK: snapshot("BACK", 0.4) }),
+      150,
+    );
+    return () => window.clearTimeout(id);
+  }, [renderTick, snapshot]);
+
+  const onFile = async (file: File | undefined) => {
+    setUploadError(null);
+    if (!file) return;
+    if (!UPLOAD_TYPES.includes(file.type)) return setUploadError(t.studio.fileWrongType);
+    if (file.size > MAX_UPLOAD_BYTES) return setUploadError(t.studio.fileTooBig);
+    const url = URL.createObjectURL(file);
+    try {
+      const naturalWidthPx = await measure(file, url);
+      // TODO(module 5, uploads): upload to R2 via a presigned URL and set the layer's uploadId.
+      await studio.addImage(url, { kind: "image", label: file.name.slice(0, 40), naturalWidthPx });
+    } catch {
+      setUploadError(t.studio.fileUnreadable);
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const onEditorKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!studio.selected || (e.target as HTMLElement).tagName === "TEXTAREA") return;
+    const step = e.shiftKey ? 20 : 2;
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    if (moves[e.key]) {
+      e.preventDefault();
+      studio.nudge(...moves[e.key]);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      studio.remove(studio.selected.layerId);
+    } else if (e.key === "Escape") {
+      studio.select(null);
+    }
+  };
+
+  const chooseColour = (code: string) => {
+    setColourCode(code);
+    const hex = config.colours.find((c) => c.code === code)?.hex;
+    if (hex) studio.setGarmentHex(hex);
+  };
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      {/* ── Editor and preview ── */}
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div
+            role="tablist"
+            aria-label={t.studio.sideTabs}
+            className="bg-surface-muted inline-flex rounded-full p-1"
+          >
+            {SIDES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="tab"
+                aria-selected={studio.side === s}
+                onClick={() => studio.setSide(s)}
+                className={cn(
+                  "text-primary h-10 rounded-full px-5 font-semibold",
+                  studio.side === s && "bg-primary text-primary-fg",
+                )}
+              >
+                {t.studio.sides[s]}
+                {studio.layers[s].length > 0 && (
+                  <span className="ml-1 text-sm">({studio.layers[s].length})</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <ColourSwatches
+            name="garment-colour"
+            legend={`${t.studio.garmentColour}: ${colour?.name ?? ""}`}
+            colours={config.colours}
+            value={colourCode}
+            onValueChange={chooseColour}
+            size="sm"
+          />
+        </div>
+
+        <p id={editorHelpId} className="text-fg-muted text-sm">
+          {t.studio.editorHelp}
+        </p>
+        {SIDES.map((s) => {
+          const { width, height } = canvasSize(config.areas[s]);
+          return (
+            <div
+              key={s}
+              role="tabpanel"
+              hidden={studio.side !== s}
+              aria-label={t.studio.editorLabel(t.studio.sides[s])}
+              className="mx-auto w-full max-w-lg"
+            >
+              <div
+                // "application": the arrow keys move the selected layer instead of scrolling the page.
+                role="application"
+                aria-roledescription="design editor"
+                tabIndex={0}
+                onKeyDown={onEditorKey}
+                aria-describedby={editorHelpId}
+                aria-label={t.studio.editorLabel(t.studio.sides[s])}
+                className="rounded-card outline-border-strong relative w-full outline-2 outline-offset-4 outline-dashed"
+                style={{ aspectRatio: `${width} / ${height}`, backgroundColor: garmentHex }}
+              >
+                <canvas ref={studio.bindCanvas(s)} data-side={s} />
+              </div>
+            </div>
+          );
+        })}
+
+        <section aria-labelledby="preview-heading">
+          <h2 id="preview-heading" className="text-xl">
+            {t.studio.preview}
+          </h2>
+          {/* TODO(module 5, 3D): replace with the three.js GLB preview when the model is available and WebGL works. */}
+          <div className="mt-3 grid grid-cols-2 gap-4">
+            {SIDES.map((s) => (
+              <Mockup
+                key={s}
+                side={s}
+                garmentHex={garmentHex}
+                printSrc={previews[s]}
+                label={t.studio.previewSide(t.studio.sides[s])}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* ── Tools ── */}
+      <aside className="flex flex-col gap-6">
+        <section aria-labelledby="add-heading" className="rounded-card bg-surface shadow-card p-4">
+          <h2 id="add-heading" className="text-xl">
+            {t.studio.add}
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={studio.addText}>
+              {t.studio.addText}
+            </Button>
+            <Button variant="secondary" onClick={() => fileInput.current?.click()}>
+              {t.studio.uploadImage}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={UPLOAD_TYPES.join(",")}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                void onFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <p className="text-fg-muted mt-2 text-sm">{t.studio.uploadHint}</p>
+          {uploadError && (
+            <Alert tone="danger" className="mt-3">
+              {uploadError}
+            </Alert>
+          )}
+          {config.readyDesigns.length > 0 && (
+            <>
+              <h3 className="mt-4 font-sans text-sm font-semibold">{t.studio.readyDesigns}</h3>
+              <ul className="mt-2 grid max-h-48 grid-cols-4 gap-2 overflow-y-auto">
+                {config.readyDesigns.map((d) => (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void studio.addImage(d.previewUrl, {
+                          kind: "design",
+                          label: d.title,
+                          designId: d.id,
+                          naturalWidthPx: null,
+                        })
+                      }
+                      className="rounded-control border-border bg-surface-muted aspect-square w-full overflow-hidden border"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={d.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
+                      <span className="sr-only">{t.studio.addDesign(d.title)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+
+        <LayersPanel
+          layers={studio.layers[studio.side]}
+          selectedId={studio.selected?.layerId ?? null}
+          studio={studio}
+        />
+
+        <PropertiesPanel layer={studio.selected} studio={studio} fonts={fonts} garmentHex={garmentHex} />
+
+        <section aria-labelledby="price-heading" className="rounded-card bg-surface shadow-card p-4">
+          <h2 id="price-heading" className="text-xl">
+            {t.studio.priceTitle}
+          </h2>
+          {blurry.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              <Alert tone="danger" title={t.studio.blurry}>
+                {blurry.map((l) => l.label).join(", ")}. {t.studio.blurryHelp}
+              </Alert>
+              <Checkbox
+                label={t.studio.acceptBlurry}
+                checked={acceptBlurry}
+                onChange={(e) => setAcceptBlurry(e.target.checked)}
+              />
+            </div>
+          )}
+          <dl className="mt-3 flex flex-col gap-1 text-sm">
+            <div className="flex justify-between">
+              <dt>{config.garment.name}</dt>
+              <dd className="tabular-nums">{formatChf(config.price.fromRappen)}</dd>
+            </div>
+            {usedSides.length > 1 && (
+              <div className="flex justify-between">
+                <dt>{t.studio.secondSideLabel}</dt>
+                <dd className="tabular-nums">{formatChf(config.secondSideSurchargeRappen)}</dd>
+              </div>
+            )}
+            <div className="border-border mt-1 flex justify-between border-t pt-2 text-base font-semibold">
+              <dt>{t.studio.total}</dt>
+              <dd className="text-primary tabular-nums">
+                {formatChf(total)}{" "}
+                <span className="text-fg-muted text-sm font-normal">{t.price.inclVat}</span>
+              </dd>
+            </div>
+          </dl>
+          {/* TODO(cart module): save the customisation (studio.exportDesign + snapshots) and add it to the cart. */}
+          <Button className="mt-4 w-full" size="lg" disabled aria-describedby="studio-cart-note">
+            {t.studio.addToCart}
+          </Button>
+          <p id="studio-cart-note" className="text-fg-muted mt-2 text-sm">
+            {t.studio.cartComingSoon}
+          </p>
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+function LayersPanel({
+  layers,
+  selectedId,
+  studio,
+}: {
+  layers: LayerInfo[];
+  selectedId: string | null;
+  studio: ReturnType<typeof useFabricStudio>;
+}) {
+  return (
+    <section aria-labelledby="layers-heading" className="rounded-card bg-surface shadow-card p-4">
+      <h2 id="layers-heading" className="text-xl">
+        {t.studio.layers}
+      </h2>
+      {layers.length === 0 ? (
+        <p className="text-fg-muted mt-2 text-sm">{t.studio.noLayers}</p>
+      ) : (
+        <ol className="mt-3 flex flex-col gap-2">
+          {layers.map((l, i) => {
+            const rating = layerDpiRating(l.dpi);
+            return (
+              <li
+                key={l.layerId}
+                className={cn(
+                  "rounded-control border-border flex items-center gap-2 border p-2",
+                  l.layerId === selectedId && "border-primary bg-primary-soft",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => studio.select(l.layerId)}
+                  aria-pressed={l.layerId === selectedId}
+                  className="min-w-0 flex-1 truncate rounded text-left text-sm font-semibold"
+                >
+                  {l.kind === "text" ? `“${l.text ?? ""}”` : l.label}
+                </button>
+                {l.kind !== "text" && l.dpi !== null && (
+                  <Badge tone={rating === "good" ? "success" : rating === "warning" ? "warning" : "danger"}>
+                    {t.studio.dpi(l.dpi)}
+                  </Badge>
+                )}
+                <IconButton
+                  label={t.studio.moveUp}
+                  disabled={i === 0}
+                  onClick={() => studio.move(l.layerId, "up")}
+                >
+                  ↑
+                </IconButton>
+                <IconButton
+                  label={t.studio.moveDown}
+                  disabled={i === layers.length - 1}
+                  onClick={() => studio.move(l.layerId, "down")}
+                >
+                  ↓
+                </IconButton>
+                <IconButton label={t.studio.remove} onClick={() => studio.remove(l.layerId)}>
+                  ✕
+                </IconButton>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function IconButton({
+  label,
+  children,
+  ...props
+}: { label: string; children: React.ReactNode } & React.ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className="rounded-control text-primary hover:bg-primary-soft inline-flex size-9 items-center justify-center disabled:opacity-30"
+      {...props}
+    >
+      <span aria-hidden="true">{children}</span>
+      <span className="sr-only">{label}</span>
+    </button>
+  );
+}
+
+function PropertiesPanel({
+  layer,
+  studio,
+  fonts,
+  garmentHex,
+}: {
+  layer: LayerInfo | null;
+  studio: ReturnType<typeof useFabricStudio>;
+  fonts: StudioFont[];
+  garmentHex: string;
+}) {
+  const ids = { width: useId(), angle: useId(), text: useId(), font: useId() };
+  const lowContrast = useMemo(
+    () =>
+      layer?.kind === "text" &&
+      !layer.autoColour &&
+      !!layer.fill &&
+      contrastRatio(layer.fill, garmentHex) < 3,
+    [layer, garmentHex],
+  );
+  return (
+    <section aria-labelledby="props-heading" className="rounded-card bg-surface shadow-card p-4">
+      <h2 id="props-heading" className="text-xl">
+        {t.studio.properties}
+      </h2>
+      {!layer ? (
+        <p className="text-fg-muted mt-2 text-sm">{t.studio.nothingSelected}</p>
+      ) : (
+        <div className="mt-3 flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label htmlFor={ids.width} className="flex flex-col gap-1 text-sm font-semibold">
+              {t.studio.width}
+              <input
+                id={ids.width}
+                key={`w-${layer.layerId}-${Math.round(layer.widthPx)}`}
+                type="number"
+                min={1}
+                max={60}
+                step={0.5}
+                defaultValue={(Math.round(pxToCm(layer.widthPx) * 10) / 10).toString()}
+                onChange={(e) => studio.setWidthCm(Number(e.target.value))}
+                className="rounded-control border-border-strong bg-bg h-11 border px-3 font-normal"
+              />
+            </label>
+            <label htmlFor={ids.angle} className="flex flex-col gap-1 text-sm font-semibold">
+              {t.studio.rotation}
+              <input
+                id={ids.angle}
+                key={`a-${layer.layerId}-${layer.angle}`}
+                type="number"
+                min={-360}
+                max={360}
+                step={5}
+                defaultValue={layer.angle}
+                onChange={(e) => studio.setAngle(Number(e.target.value))}
+                className="rounded-control border-border-strong bg-bg h-11 border px-3 font-normal"
+              />
+            </label>
+          </div>
+
+          <fieldset>
+            <legend className="mb-2 text-sm font-semibold">{t.studio.position}</legend>
+            <div className="flex flex-wrap gap-2">
+              {PRESETS_BY_SIDE[layer.side].map((p) => (
+                <Button key={p} size="sm" variant="secondary" onClick={() => studio.applyPreset(p)}>
+                  {t.studio.presets[p]}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+
+          {layer.kind === "text" && (
+            <>
+              <label htmlFor={ids.text} className="flex flex-col gap-1 text-sm font-semibold">
+                {t.studio.text}
+                <input
+                  id={ids.text}
+                  key={`t-${layer.layerId}`}
+                  type="text"
+                  maxLength={200}
+                  defaultValue={layer.text}
+                  onChange={(e) => studio.setText({ text: e.target.value })}
+                  className="rounded-control border-border-strong bg-bg h-11 border px-3 font-normal"
+                />
+              </label>
+              <label htmlFor={ids.font} className="flex flex-col gap-1 text-sm font-semibold">
+                {t.studio.font}
+                <Select
+                  id={ids.font}
+                  value={fonts.find((f) => f.family === layer.fontFamily)?.id ?? fonts[0]?.id}
+                  onChange={(e) =>
+                    studio.setText({ fontFamily: fonts.find((f) => f.id === e.target.value)?.family })
+                  }
+                >
+                  {fonts.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{t.studio.textColour}</legend>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={layer.autoColour ? "primary" : "secondary"}
+                    aria-pressed={!!layer.autoColour}
+                    onClick={() => studio.setText({ fill: "auto" })}
+                  >
+                    {t.studio.autoColour}
+                  </Button>
+                  {TEXT_SWATCHES.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      aria-pressed={!layer.autoColour && layer.fill?.toLowerCase() === c.hex}
+                      onClick={() => studio.setText({ fill: c.hex })}
+                      className="border-border-strong aria-pressed:ring-primary size-9 rounded-full border-2 aria-pressed:ring-2 aria-pressed:ring-offset-2"
+                      style={{ backgroundColor: c.hex }}
+                    >
+                      <span className="sr-only">{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+                {lowContrast && (
+                  <p className="text-danger mt-2 text-sm font-semibold" role="status">
+                    {t.studio.lowContrast}{" "}
+                    <span className="font-normal">
+                      ({mostReadable(garmentHex, ["#111111", "#ffffff"]) === "#111111" ? "Black" : "White"}{" "}
+                      reads best.)
+                    </span>
+                  </p>
+                )}
+              </fieldset>
+            </>
+          )}
+
+          {layer.kind !== "text" && (
+            <p className="text-sm">
+              <span className="font-semibold">{t.studio.quality}: </span>
+              {layer.dpi === null
+                ? t.studio.vector
+                : `${t.studio.dpi(layer.dpi)} · ${t.studio[layerDpiRating(layer.dpi)]}`}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
