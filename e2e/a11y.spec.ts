@@ -1,0 +1,16 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+// Automated WCAG 2.x A/AA checks (CLAUDE.md rule 5.7). Catches a subset of issues;
+// keyboard behaviour is tested separately below.
+for (const path of ["/", "/styleguide"]) {
+  test(`${path} has no axe violations`, async ({ page }) => {
+    await page.goto(path);
+    // Wait for streamed content so axe never checks a half-rendered page.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+  });
+}

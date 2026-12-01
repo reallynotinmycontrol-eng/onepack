@@ -4,5 +4,7 @@ prisma/migrations/
 .next/
 data/
 coverage/
+test-results/
+playwright-report/
 AGENTS.md
 CLAUDE.md
