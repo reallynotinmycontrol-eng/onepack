@@ -76,3 +76,16 @@ What the real data changed:
 - **Prices seen in WooCommerce:** T-shirt 49.99, hoodie (front or back) 69.99, sweatshirt 59.99, sleeveless 39.99, cap 35.00. Sleeveless differs from the seed placeholder (44.99).
 - **0 orders came back** from the orders endpoint. Either the shop has none, or the key's user cannot see them; to check with OnePac before relying on the CSV archive.
 - **`/blog`** (the only unmapped URL) now redirects to the home page via `mapping.json`.
+
+## 2026-12-01: Module 5, studio (first part)
+
+- **Editor coordinates are "logical pixels": 2 px per mm**, so the 30 × 40 cm print area is a 600 × 800 canvas, scaled with CSS. Print files are rendered later from the SVG export at 300 DPI, so this resolution only affects editing. Widths are shown in cm.
+- **One Fabric canvas per side**, both mounted, only the active side visible. Layer metadata (layer id, kind, upload id, design id, pixel width, auto-colour flag) is stored on the Fabric objects via `FabricObject.customProperties`, so it survives `toObject()` and comes back with `loadFromJSON()`.
+- **New images start as large as they can while staying at ≥ 250 DPI** (capped by the preset size). DPI is shown per layer; under 150 DPI the customer must tick "I accept a blurry print". Vectors (SVG) have no DPI limit.
+- **Text defaults to "auto colour"**: black or white, whichever reads better on the garment, and it updates when the garment colour changes (the demo's invisible-text bug). Picking a manual colour with less than 3:1 contrast shows a warning.
+- **Keyboard:** everything is reachable with buttons and inputs (layers, presets, width, rotation, text, font, colours). The editor area is `role="application"` so arrow keys move the selected layer (Shift for 1 cm steps), Delete removes it and Escape deselects.
+- **The preview is a 2D SVG mock-up for now**; it is also the required no-WebGL fallback. The three.js GLB preview replaces it once OnePac provides the T-shirt model.
+- **Fonts** come from `next/font/google` on `/studio` only. Fabric gets the hashed family names next/font generates; the print-file job (module 7) maps them back to the real font files for resvg.
+- **The studio loads in the browser only** (`next/dynamic`, `ssr: false`) and only on `/studio`, so Fabric never reaches other pages' bundles.
+- **The price panel is display only**: the cart (module 6) recomputes base price + second-side surcharge on the server from the saved design.
+- **Still to do in module 5:** presigned R2 uploads with server-side type and pixel-size checks, saving the customisation with front/back snapshots, and the 3D preview.
