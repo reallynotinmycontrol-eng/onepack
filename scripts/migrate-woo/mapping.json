@@ -1,0 +1,16 @@
+{
+  "$comment": "Hand-maintained corrections for the WooCommerce migration. See scripts/migrate-woo/README.md. TODO(onepac): fill in after the first dry run with the real snapshot. The hoodie-front products with slugs like /africa/ go under \"products\" as \"slug:africa\": { \"garment\": \"HOODIEF\", \"design\": \"...\" }.",
+  "categoryBases": ["product-category"],
+  "tagBase": "product-tag",
+  "products": {},
+  "categoryThemes": {},
+  "garmentCategories": {},
+  "pages": {},
+  "paths": {},
+  "licensing": {
+    "extraKeywords": [],
+    "allow": []
+  },
+  "colourAliases": {},
+  "sizeAliases": {}
+}
