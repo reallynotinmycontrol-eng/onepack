@@ -16,12 +16,17 @@ export function ColourSwatches({
   legend,
   colours,
   defaultValue,
+  value,
+  onValueChange,
   size = "md",
 }: {
   name: string;
   legend: string;
   colours: readonly SwatchColour[];
   defaultValue?: string;
+  /** Controlled mode (used inside client components). */
+  value?: string;
+  onValueChange?: (code: string) => void;
   size?: "sm" | "md";
 }) {
   return (
@@ -34,7 +39,9 @@ export function ColourSwatches({
               type="radio"
               name={name}
               value={c.code}
-              defaultChecked={c.code === defaultValue}
+              {...(value !== undefined
+                ? { checked: c.code === value, onChange: () => onValueChange?.(c.code) }
+                : { defaultChecked: c.code === defaultValue })}
               className="peer sr-only"
             />
             <span

@@ -1,7 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
+import { CatalogueImg } from "@/components/catalogue/catalogue-img";
 import { Price } from "@/components/ui/price";
 import { t } from "@/content/strings";
+import type { CatalogueImage } from "@/lib/catalogue/image";
 
 export interface ProductCardProps {
   href: string;
@@ -10,8 +11,9 @@ export interface ProductCardProps {
   /** Server-computed, VAT-inclusive. */
   priceRappen: number;
   priceFrom?: boolean;
-  imageUrl?: string | null;
-  imageAlt?: string;
+  image?: CatalogueImage | null;
+  otherGarmentCount?: number;
+  priority?: boolean;
 }
 
 /** The whole card is one link; the title is the accessible name. */
@@ -21,19 +23,19 @@ export function ProductCard({
   garmentName,
   priceRappen,
   priceFrom,
-  imageUrl,
-  imageAlt,
+  image,
+  otherGarmentCount = 0,
+  priority,
 }: ProductCardProps) {
   return (
-    <article className="group rounded-card bg-surface shadow-card hover:shadow-card-hover relative flex flex-col overflow-hidden transition-shadow">
-      <div className="bg-surface-muted relative aspect-square">
-        {imageUrl ? (
-          <Image
-            src={imageUrl}
-            alt={imageAlt ?? `${title}, ${garmentName}`}
-            fill
+    <article className="group rounded-card bg-surface shadow-card hover:shadow-card-hover relative flex h-full flex-col overflow-hidden transition-shadow">
+      <div className="bg-surface-muted relative aspect-square overflow-hidden">
+        {image ? (
+          <CatalogueImg
+            image={image}
+            priority={priority}
             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div className="text-fg-muted flex h-full items-center justify-center p-4 text-center text-sm">
@@ -47,7 +49,10 @@ export function ProductCard({
             {title}
           </Link>
         </h3>
-        <p className="text-fg-muted text-sm">{garmentName}</p>
+        <p className="text-fg-muted text-sm">
+          {garmentName}
+          {otherGarmentCount > 0 && <span> · {t.product.moreStyles(otherGarmentCount)}</span>}
+        </p>
         <Price rappen={priceRappen} from={priceFrom} className="text-primary mt-auto pt-2" />
       </div>
     </article>

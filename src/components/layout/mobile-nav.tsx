@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "@/content/strings";
 import { mainNav } from "./nav-links";
@@ -9,16 +8,8 @@ import { mainNav } from "./nav-links";
 /** Disclosure menu for small screens: Escape closes it and returns focus to the button. */
 export function MobileNav() {
   const [open, setOpen] = useState(false);
-  const [lastPath, setLastPath] = useState<string | null>(null);
-  const pathname = usePathname();
   const menuId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
-
-  // Close after navigating.
-  if (pathname !== lastPath) {
-    setLastPath(pathname);
-    if (open) setOpen(false);
-  }
 
   useEffect(() => {
     if (!open) return;
@@ -65,8 +56,9 @@ export function MobileNav() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                aria-current={pathname === item.href ? "page" : undefined}
-                className="text-primary block py-3 text-lg font-semibold aria-[current=page]:underline"
+                // Close after choosing a page. (No usePathname: it would make every dynamic route wait for request data.)
+                onClick={() => setOpen(false)}
+                className="text-primary block py-3 text-lg font-semibold"
               >
                 {item.label}
               </Link>
