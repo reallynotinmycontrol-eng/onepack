@@ -61,3 +61,18 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 - **Product images use a plain `<img srcset>`** of the pre-made R2 WebP sizes, since Next's optimiser is off.
 - **The mobile menu no longer uses `usePathname()`**: on dynamic routes it forces the whole layout to wait for request data. It closes on link click instead.
 - **Integration tests run in their own Vitest project, one file at a time**, against `TEST_DATABASE_URL` (a separate database in CI), because they wipe catalogue tables.
+
+## 2026-12-01: First real dry run of the migration
+
+Ran `fetch` + `plan` against onepac.shop (read-only key). Result: 2,288 products → **505 designs**, 2,288 listings, 14 themes, 12,923 images, 5,355 redirects, **0 unmapped URLs, 0 unparsed titles**. `apply` was run twice into a scratch local database: the second run created nothing.
+
+What the real data changed:
+
+- **About 500 designs, not ~120.** The T-shirt alone has 323 different designs, and ~180 country designs exist only on sweatshirts and caps. Every product is one design on one garment; there are no duplicates. CLAUDE.md section 4 is corrected.
+- **Categories are flat**, named "<Garment> <Theme>" ("T-Shirt Animal", "Cap Animals", "Hoodie Front Animal") or "<Garment> <Design>" ("Sweatshirt Wales"). The transform strips the garment, groups the same name across garments, and treats a group with ≥ 2 different designs as a **theme**, otherwise as that design's own category. Plurals are merged ("Animals" → "Animal"). The tree-shaped case still works and is still tested.
+- **The odd hoodie-front slugs (`/animal/`, `/africa/`, …) are category slugs** ("Hoodie Front Animal"), so they redirect to the theme page. My earlier note saying they were product URLs was wrong.
+- **Sizes are "Small/Medium/Large/XL"** in variations; aliases added. Colours match our six names exactly.
+- **Photos shared between products** (75, e.g. the "Houston Texas" sweatshirt uses the "East Coast" photos): `ListingImage` is now unique per listing + source URL instead of per source URL, each photo is copied to R2 once, and the report lists them because they are probably wrong photos in WooCommerce.
+- **Prices seen in WooCommerce:** T-shirt 49.99, hoodie (front or back) 69.99, sweatshirt 59.99, sleeveless 39.99, cap 35.00. Sleeveless differs from the seed placeholder (44.99).
+- **0 orders came back** from the orders endpoint. Either the shop has none, or the key's user cannot see them; to check with OnePac before relying on the CSV archive.
+- **`/blog`** (the only unmapped URL) now redirects to the home page via `mapping.json`.

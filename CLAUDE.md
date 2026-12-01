@@ -47,7 +47,7 @@ Full architecture plan (source of truth): `docs/architecture.md`. It's exported 
 
 ## 4. Catalogue model
 
-The current shop has 2,288 products. They are really about 120 designs × 6 product types × 6 colours × 4 sizes. **Store each design once.**
+The current shop has 2,288 products: **505 designs**, each on one or more of 6 product types (T-shirt 323, cap 497, sweatshirt 499, sleeveless 323, hoodie front/back 323 each), × 6 colours × 4 sizes. (The brief originally estimated ~120 designs; the first real dry run showed 505.) **Store each design once.**
 
 - **Garment:** T-shirt, Hoodie (front), Hoodie (back), Sweatshirt, Sleeveless, Cap. Each has a base price in CHF, print areas per side (cm), a 3D model URL and a `studioEnabled` flag.
 - **Colour:** Black, Blue, Green, Red, White, Yellow (use these names, matching current stock).
@@ -101,7 +101,7 @@ Current prices: T-shirt CHF 49.99, cap CHF 35.00. The second print side is a sur
 - Read-only REST key (`WOO_CONSUMER_KEY` / `WOO_CONSUMER_SECRET`). Endpoints: `/wp-json/wc/v3/products`, `/products/{id}/variations`, `/products/categories`, `/products/tags`, plus WP pages. 100 per page.
 - Save the raw JSON snapshot to `data/woo-snapshot/<date>/` (git-ignored). Then transform separately, so the transform can be re-run offline.
 - Split titles into garment + design. Example: `DTG / DTF Print On Demand T-Shirt Afro Pride` → garment T-shirt, design "Afro Pride". Group by design name.
-- Map the inconsistent hoodie-front slugs (`/africa/`, `/animal/`, `/city/`, `/quote/`) by hand in a mapping file.
+- The inconsistent hoodie-front slugs (`/africa/`, `/animal/`, `/city/`, `/quote/`) are **category** slugs ("Hoodie Front Animal") and redirect to the theme. Categories are flat "<Garment> <Theme>" / "<Garment> <Design>"; see docs/decisions.md. Hand fixes go in `scripts/migrate-woo/mapping.json`.
 - Download images to R2 and make WebP thumbnails.
 - Rewrite descriptions from one template per garment. The old ones wrongly say "Full Color Custom Hoodie Printing" on T-shirts.
 - Generate SKUs. Build the `Redirect` table for every old product, category and page URL (about 600 sub-category links included).
@@ -164,7 +164,7 @@ We build one module at a time, with no day-based schedule. A module is done when
 |---|---|---|---|---|
 | 1 | **Foundation** ✅ | Repo, pnpm, lint/format, Prisma schema + seed, Docker Compose, Caddy, GitHub Actions → GHCR → VPS, backups | CI green, images on GHCR, staging live at `staging.onepac.shop` | Hostinger SSH access (staging is the only open item) |
 | 2 | **Design system** ✅ (brand values provisional) | Tokens from the client demo, fonts, layout (header, footer with Impressum), buttons, forms, product card, price display | Components render on a style page, AA contrast checked | Confirm demo colours/type if unclear |
-| 3 | **Catalogue migration** (code ✅, real dry run pending) | `scripts/migrate-woo/` (section 7): snapshot, transform, images to R2 + WebP, SKUs, redirects, report | Idempotent dry run on the real shop: 0 unmapped URLs, unparsed titles listed | WooCommerce read-only key, R2 bucket |
+| 3 | **Catalogue migration** ✅ (images to R2 pending an R2 bucket) | `scripts/migrate-woo/` (section 7): snapshot, transform, images to R2 + WebP, SKUs, redirects, report | Idempotent dry run on the real shop: 0 unmapped URLs, unparsed titles listed | WooCommerce read-only key, R2 bucket |
 | 4 | **Storefront** | `/`, `/shop`, `/shop/[garment]`, `/themes/[theme]`, `/p/[garment]/[design]`, about/contact/FAQ/shipping pages | Browse and view every migrated listing with correct CHF prices | Prices per garment |
 | 5 | **3D Design Studio** | Section 6: Fabric editor, uploads, DPI checks, 3D preview, snapshots, add-to-cart | Customer can design a T-shirt front + back and add it to the cart | T-shirt GLB model |
 | 6 | **Cart & checkout** | Cart, server pricing, shipping, Stripe Checkout, webhook → order, confirmation and status emails, `/order/[number]` | Test payment (card, TWINT) creates exactly one paid order and sends the email | Stripe account, shipping rates, VAT status |
