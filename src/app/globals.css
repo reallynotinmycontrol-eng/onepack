@@ -1,24 +1,85 @@
 @import "tailwindcss";
 
 /*
- * Provisional brand tokens: cream background, dark green.
- * TODO(onepac): take exact values from the client demo during UI design (days 1–5).
+ * ONE·PAC design tokens: the only place brand values live.
+ * Components use the semantic names below (bg-bg, text-fg, bg-primary, ...), never raw hex.
+ *
+ * TODO(onepac): values are PROVISIONAL (cream background, dark green, per the brief).
+ * Replace them with the exact colours and type from the client demo once we have them.
+ * src/lib/__tests__/tokens.test.ts checks every text/background pair for WCAG AA contrast.
  */
-:root {
-  --brand-cream: #f6f1e7;
-  --brand-green: #1f3d2b;
-  --brand-ink: #1a1a1a;
+@theme {
+  /* Surfaces */
+  --color-bg: #f6f1e7; /* cream page background */
+  --color-surface: #fbf8f2; /* cards, inputs */
+  --color-surface-muted: #ece4d3; /* image placeholders, subtle fills */
+  --color-border: #d9cfbb;
+  --color-border-strong: #8a8172; /* form controls: 3:1 against bg for non-text contrast */
+
+  /* Text */
+  --color-fg: #1a1a1a;
+  --color-fg-muted: #5a564e;
+
+  /* Brand */
+  --color-primary: #1f3d2b; /* dark green: buttons, links, headings */
+  --color-primary-hover: #2a5139;
+  --color-primary-fg: #fbf8f2; /* text on primary */
+  --color-primary-soft: #dfe9e1; /* tinted backgrounds, selected states */
+
+  /* Status (DPI checks, form errors, order states) */
+  --color-success: #23662d;
+  --color-success-soft: #e1efe2;
+  --color-warning: #7a4f00;
+  --color-warning-soft: #f8ebcc;
+  --color-danger: #a8231b;
+  --color-danger-soft: #f8e1df;
+
+  /* Focus ring: must be visible on bg, surface and primary */
+  --color-focus: #d06a34; /* ≥ 3.2:1 on cream, surface and dark green */
+
+  /* Type */
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), var(--font-body), ui-sans-serif, sans-serif;
+
+  /* Shape */
+  --radius-control: 0.5rem;
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(26 26 26 / 0.06), 0 4px 16px rgb(26 26 26 / 0.06);
+  --shadow-card-hover: 0 2px 4px rgb(26 26 26 / 0.08), 0 12px 32px rgb(26 26 26 / 0.1);
 }
 
-@theme inline {
-  --color-brand-cream: var(--brand-cream);
-  --color-brand-green: var(--brand-green);
-  --color-brand-ink: var(--brand-ink);
-  --font-sans: var(--font-geist-sans);
-}
+@layer base {
+  html {
+    color-scheme: light;
+  }
 
-body {
-  background: var(--brand-cream);
-  color: var(--brand-ink);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--color-primary);
+    text-wrap: balance;
+  }
+
+  /* One consistent, high-visibility focus style for keyboard users. */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
