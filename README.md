@@ -31,16 +31,17 @@ pnpm db:seed                 # garments, colours, sizes, shipping, settings + 3 
 pnpm dev                     # http://localhost:3000, health check at /api/health
 ```
 
-| Script                     | What it does                                                           |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit. |
-| `pnpm test` / `test:watch` | Vitest unit tests                                                      |
-| `pnpm test:e2e`            | Playwright browser + accessibility tests (run `pnpm build` first)      |
-| `pnpm format`              | Prettier (with Tailwind class sorting)                                 |
-| `pnpm db:migrate`          | `prisma migrate dev`                                                   |
-| `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                              |
-| `pnpm db:seed`             | idempotent seed; safe to re-run                                        |
-| `pnpm db:studio`           | Prisma Studio                                                          |
+| Script                     | What it does                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit.                    |
+| `pnpm test` / `test:watch` | Vitest unit tests                                                                         |
+| `pnpm test:e2e`            | Playwright browser + accessibility tests (run `pnpm build` first)                         |
+| `pnpm format`              | Prettier (with Tailwind class sorting)                                                    |
+| `pnpm db:migrate`          | `prisma migrate dev`                                                                      |
+| `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                                                 |
+| `pnpm db:seed`             | idempotent seed; safe to re-run                                                           |
+| `pnpm migrate:woo …`       | WooCommerce migration, see [scripts/migrate-woo/README.md](scripts/migrate-woo/README.md) |
+| `pnpm db:studio`           | Prisma Studio                                                                             |
 
 ### Layout
 

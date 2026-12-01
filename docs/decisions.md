@@ -35,3 +35,16 @@ New decisions go at the bottom: date, decision, why. Decisions in CLAUDE.md mark
 - **`images.unoptimized: true`.** Next's image optimiser runs sharp per request, which the brief rules out. The import script and upload job will write ready-made WebP sizes to R2 instead.
 - **`/styleguide`** is a living style guide, hidden in production unless `ENABLE_STYLEGUIDE=true` (turn it on for staging reviews).
 - **Garment colour picker uses native radio buttons**, so arrow keys and screen readers work without custom code. Check marks pick black or white by contrast (`mostReadable`), which also fixes the demo's "invisible text on dark garments" bug class for the studio later.
+
+## 2026-12-01: Module 3, catalogue migration
+
+- **Four separate steps** (`fetch` → `plan`/`apply` → `images`, plus `orders-csv`). Only `fetch` talks to WooCommerce; the transform is a pure function of snapshot + `mapping.json` + garments from the DB, so it can be re-run offline and is unit-tested against a synthetic snapshot.
+- **All corrections live in `scripts/migrate-woo/mapping.json`**, never in code, so the go-live re-run reproduces them.
+- **The hoodie-front slugs (`/africa/`, `/animal/`, …) are treated as product URLs** and redirect to that hoodie's listing, not to the theme page. I first guessed theme redirects and removed them: the brief lists them as product slugs. To confirm against the real snapshot.
+- **New `ListingImage` table** (listing, optional colour, source URL, R2 key, size). The source URL is unique, which makes image imports idempotent. Images are stored as `<key>/{400,800,1200}.webp`; keys are a hash of the source URL and cached as immutable.
+- **Design numbers are assigned once** (next free number) and never change on re-runs, because they are part of SKUs.
+- **The migration owns imported fields until go-live** (titles, themes, tags, licensing flag, listing copy, images, `WOO_*` redirects). It never touches prices, `active`, artwork, or `MANUAL` redirects created in admin.
+- **Licensed-brand detection** covers the brief's list plus Marvel, DC Comics, Disney and Star Wars, and all 30 NBA teams. Team names that are ordinary words (Heat, Magic, Kings, Jazz, ...) only count next to their city, so "Feel The Heat" stays visible.
+- **Duplicates** (same design and garment) keep the lowest Woo id; all of them redirect to the one listing.
+- **Orders CSV** is written with mode 600 under `data/`, with spreadsheet-formula injection neutralised.
+- **`@aws-sdk/client-s3` is a runtime dependency** (the studio's presigned uploads need it later); `sharp`, `he` and `p-limit` are dev dependencies used only by scripts.
