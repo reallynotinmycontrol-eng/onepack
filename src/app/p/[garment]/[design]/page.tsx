@@ -57,6 +57,7 @@ async function Product({ params }: Pick<Props, "params">) {
       />
       <div className="mt-6">
         <ProductView
+          listingId={listing.listingId}
           title={`${listing.design.title} ${listing.garment.name}`}
           colours={listing.colours}
           sizes={listing.sizes}

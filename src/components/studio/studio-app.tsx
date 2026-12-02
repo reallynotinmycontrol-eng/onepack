@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
+import { addCustomisationToCart } from "@/app/cart/actions";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,21 +108,25 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
     }
   };
 
+  const [size, setSize] = useState<string | null>(null);
+  const router = useRouter();
   const pendingUploads = allLayers.filter((l) => uploads[l.layerId] === "uploading").length;
   const failedUploads = allLayers.filter((l) => uploads[l.layerId] === "failed").length;
   const saveBlocker =
     usedSides.length === 0
       ? t.studio.noLayers
-      : pendingUploads > 0
-        ? t.studio.waitForUploads
-        : failedUploads > 0
-          ? t.studio.removeFailedUploads
-          : blurry.length > 0 && !acceptBlurry
-            ? t.studio.acceptFirst
-            : null;
+      : !size
+        ? t.studio.chooseSize
+        : pendingUploads > 0
+          ? t.studio.waitForUploads
+          : failedUploads > 0
+            ? t.studio.removeFailedUploads
+            : blurry.length > 0 && !acceptBlurry
+              ? t.studio.acceptFirst
+              : null;
 
   const onSave = async () => {
-    if (saveBlocker) return;
+    if (saveBlocker || !size) return;
     setSave({ state: "saving" });
     const design = studio.exportDesign(colourCode, config.garment.code, acceptBlurry);
     const snapshots = Object.fromEntries(usedSides.map((s) => [s, studio.snapshot(s, 1)]));
@@ -131,8 +137,15 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
         body: JSON.stringify({ design, snapshots }),
       });
       if (!res.ok) throw new Error(await errorMessage(res));
-      // TODO(cart module): add the saved customisation to the cart by id.
+      const { id } = (await res.json()) as { id: string };
+      // Only the design id and the size go to the cart; the server prices it (rule 5.1).
+      const form = new FormData();
+      form.set("customisationId", id);
+      form.set("sizeCode", size);
+      const added = await addCustomisationToCart({ ok: false }, form);
+      if (!added.ok) throw new Error(added.message);
       setSave({ state: "saved", message: t.studio.saved });
+      router.push("/cart");
     } catch (err) {
       setSave({ state: "error", message: (err as Error).message });
     }
@@ -357,7 +370,26 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
               </dd>
             </div>
           </dl>
-          {/* TODO(cart module): this becomes "Add to cart" (save, then add the customisation to the cart). */}
+          <fieldset className="mt-4">
+            <legend className="mb-2 text-sm font-semibold">{t.studio.size}</legend>
+            <div className="flex flex-wrap gap-2">
+              {config.sizes.map((code) => (
+                <label key={code} className="relative cursor-pointer">
+                  <input
+                    type="radio"
+                    name="studio-size"
+                    value={code}
+                    checked={size === code}
+                    onChange={() => setSize(code)}
+                    className="peer sr-only"
+                  />
+                  <span className="rounded-control border-border-strong peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-fg peer-focus-visible:outline-focus flex h-11 min-w-12 items-center justify-center border-2 px-3 font-semibold peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2">
+                    {code}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <Button
             className="mt-4 w-full"
             size="lg"
@@ -366,7 +398,7 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
             aria-disabled={!!saveBlocker}
             aria-describedby="studio-save-note"
           >
-            {save.state === "saving" ? t.studio.saving : t.studio.saveDesign}
+            {save.state === "saving" ? t.studio.saving : t.studio.addToCart}
           </Button>
           <p
             id="studio-save-note"
@@ -381,7 +413,7 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
             )}
           >
             {save.state === "idle" || save.state === "saving"
-              ? (saveBlocker ?? t.studio.cartComingSoon)
+              ? (saveBlocker ?? t.studio.cartHint)
               : save.message}
           </p>
         </section>

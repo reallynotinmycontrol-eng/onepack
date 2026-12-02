@@ -11,6 +11,7 @@ export interface StudioConfig {
   garment: { code: string; name: string; modelUrl: string | null };
   areas: Record<Side, PrintArea>;
   colours: { code: string; name: string; hex: string }[];
+  sizes: string[];
   price: { fromRappen: number; varies: boolean };
   secondSideSurchargeRappen: number;
   readyDesigns: { id: string; title: string; previewUrl: string }[];
@@ -39,6 +40,7 @@ export async function getStudioConfig(): Promise<StudioConfig | null> {
         select: {
           priceDeltaRappen: true,
           colour: { select: { code: true, name: true, hex: true, sortOrder: true } },
+          size: { select: { code: true, sortOrder: true, active: true } },
         },
       },
     },
@@ -62,8 +64,15 @@ export async function getStudioConfig(): Promise<StudioConfig | null> {
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map(({ code, name, hex }) => ({ code, name, hex }));
 
+  const sizes = [
+    ...new Map(garment.variants.filter((v) => v.size.active).map((v) => [v.size.code, v.size])).values(),
+  ]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((s) => s.code);
+
   return {
     garment: { code: garment.code, name: garment.name, modelUrl: garment.modelUrl },
+    sizes,
     areas: {
       FRONT: { widthMm: front.widthMm, heightMm: front.heightMm },
       BACK: { widthMm: back.widthMm, heightMm: back.heightMm },

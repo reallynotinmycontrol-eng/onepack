@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import Link from "next/link";
+import { useActionState, useId, useState } from "react";
+import { addListingToCart, type CartActionState } from "@/app/cart/actions";
 import { Button } from "@/components/ui/button";
 import { ColourSwatches } from "@/components/ui/colour-swatches";
 import { Price } from "@/components/ui/price";
@@ -9,6 +11,7 @@ import type { CatalogueImage } from "@/lib/catalogue/image";
 import { cn } from "@/lib/cn";
 
 export interface ProductViewProps {
+  listingId: string;
   title: string;
   colours: { code: string; name: string; hex: string }[];
   sizes: string[];
@@ -19,7 +22,11 @@ export interface ProductViewProps {
 }
 
 /** Gallery + colour/size choice. The image follows the chosen colour when a photo for it exists. */
-export function ProductView({ title, colours, sizes, variants, price, images }: ProductViewProps) {
+export function ProductView({ listingId, title, colours, sizes, variants, price, images }: ProductViewProps) {
+  const [cartState, addToCart, adding] = useActionState<CartActionState, FormData>(addListingToCart, {
+    ok: false,
+  });
+  const quantityId = useId();
   const [colour, setColour] = useState(colours[0]?.code ?? "");
   const [size, setSize] = useState<string | null>(null);
   const [manualImage, setManualImage] = useState<number | null>(null);
@@ -89,8 +96,10 @@ export function ProductView({ title, colours, sizes, variants, price, images }: 
           </p>
         </div>
 
-        {/* TODO(cart module): post the variant id + listing id to the cart. The server prices it again. */}
-        <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
+        {/* Only ids and a quantity go to the server, which prices the line itself (rule 5.1). */}
+        <form className="flex flex-col gap-6" action={addToCart}>
+          <input type="hidden" name="listingId" value={listingId} />
+          <input type="hidden" name="variantId" value={variant?.id ?? ""} />
           {colours.length > 0 && (
             <ColourSwatches
               name="colour"
@@ -136,14 +145,37 @@ export function ProductView({ title, colours, sizes, variants, price, images }: 
             </div>
           </fieldset>
 
-          <div className="flex flex-col gap-2">
-            <Button type="submit" size="lg" disabled aria-describedby="cart-note">
-              {size ? t.product.addToCart : t.product.chooseSize}
+          <div className="flex flex-wrap items-end gap-3">
+            <label htmlFor={quantityId} className="flex flex-col gap-1 text-sm font-semibold">
+              {t.cart.quantity}
+              <select
+                id={quantityId}
+                name="quantity"
+                defaultValue="1"
+                className="rounded-control border-border-strong bg-surface h-13 border px-3 font-normal"
+              >
+                {Array.from({ length: 10 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button type="submit" size="lg" className="flex-1" disabled={!variant || adding}>
+              {variant ? t.product.addToCart : t.product.chooseSize}
             </Button>
-            <p id="cart-note" className="text-fg-muted text-sm">
-              {t.product.cartComingSoon}
-            </p>
           </div>
+          <p
+            role="status"
+            className={cn("text-sm", cartState.ok ? "text-success font-semibold" : "text-danger")}
+          >
+            {cartState.message}{" "}
+            {cartState.ok && (
+              <Link href="/cart" className="text-primary underline underline-offset-4">
+                {t.cart.viewCart}
+              </Link>
+            )}
+          </p>
         </form>
       </div>
     </div>
