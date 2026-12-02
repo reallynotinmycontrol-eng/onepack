@@ -25,7 +25,8 @@ export default defineConfig({
     command: `scripts/start-standalone.sh ${PORT}`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    env: { ENABLE_STYLEGUIDE: "true" },
+    // No R2 in tests: the local storage driver stands in (never used in real production).
+    env: { ENABLE_STYLEGUIDE: "true", STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: ".data/e2e-storage" },
     timeout: 60_000,
   },
 });

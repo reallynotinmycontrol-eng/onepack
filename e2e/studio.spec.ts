@@ -53,6 +53,7 @@ test("uploaded images show their DPI and ask for consent when blurry", async ({ 
   // Placed as large as it stays sharp: ≥ 250 DPI.
   await expect(layers.getByText(/\d+ DPI/)).toHaveText(/^(2[5-9]\d|[3-9]\d\d) DPI$/);
 
+  await expect(layers.getByText("Uploading…")).toBeHidden();
   await page.getByLabel("Width (cm)").fill("25");
   await expect(layers.getByText("60 DPI")).toBeVisible();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Too low for a sharp print");
@@ -98,4 +99,88 @@ test("changing the shirt colour keeps auto-coloured text readable", async ({ pag
   // Choosing black text on a black shirt warns about contrast.
   await colours.getByText("Black").click({ force: true });
   await expect(page.getByText("This colour is hard to read on the shirt.")).toBeVisible();
+});
+
+test("saves a design after the upload finishes, asking for consent when blurry", async ({ page }) => {
+  const png = await sharp({ create: { width: 600, height: 600, channels: 4, background: "#1f3d2b" } })
+    .png()
+    .toBuffer();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "badge.png", mimeType: "image/png", buffer: png });
+  const layers = page.locator("section[aria-labelledby=layers-heading]");
+  await expect(layers.getByText(/\d+ DPI/)).toBeVisible(); // upload verified by the server
+  await page.getByRole("button", { name: "Add text" }).click();
+
+  const note = page.locator("#studio-save-note");
+  await page.getByLabel("Width (cm)").fill("20"); // the text layer is selected: widen it
+  await layers.getByRole("button", { name: "badge.png" }).click();
+  await page.getByLabel("Width (cm)").fill("25"); // now the image is blurry
+  // Saving is blocked (aria-disabled) and the note under the button says why.
+  await expect(page.getByRole("button", { name: "Save design" })).toHaveAttribute("aria-disabled", "true");
+  await expect(note).toHaveText("Please accept the blurry print first, or make the image smaller.");
+
+  await page.getByLabel("I accept a blurry print for low-resolution images.").check();
+  await page.getByRole("button", { name: "Save design" }).click();
+  await expect(note).toHaveText("Design saved. Ordering opens soon.");
+});
+
+test("an image that fails to decode is refused in the browser", async ({ page }) => {
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "fake.png", mimeType: "image/png", buffer: Buffer.from("not really a png") });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("couldn't read that image");
+});
+
+test.describe("upload API checks the real file", () => {
+  async function upload(
+    request: import("@playwright/test").APIRequestContext,
+    contentType: string,
+    body: Buffer,
+  ) {
+    const created = await request.post("/api/uploads", {
+      data: { filename: "x", contentType, size: body.length },
+    });
+    expect(created.status()).toBe(201);
+    const { uploadId, url, headers } = await created.json();
+    expect((await request.put(url, { headers, data: body })).ok()).toBe(true);
+    return request.post(`/api/uploads/${uploadId}/complete`);
+  }
+
+  test("accepts a real PNG and reports its size", async ({ request }) => {
+    const png = await sharp({ create: { width: 321, height: 123, channels: 3, background: "#fff" } })
+      .png()
+      .toBuffer();
+    const res = await upload(request, "image/png", png);
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toMatchObject({ widthPx: 321, heightPx: 123, type: "image/png" });
+  });
+
+  test("rejects a file whose bytes don't match its type", async ({ request }) => {
+    const res = await upload(request, "image/png", Buffer.from("<html>nope</html>"));
+    expect(res.status()).toBe(422);
+    expect((await res.json()).error.code).toBe("WRONG_TYPE");
+  });
+
+  test("rejects an SVG with a script", async ({ request }) => {
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>',
+    );
+    const res = await upload(request, "image/svg+xml", svg);
+    expect((await res.json()).error.code).toBe("UNSAFE_SVG");
+  });
+
+  test("refuses unsupported types and uploads with a forged link", async ({ request }) => {
+    const gif = await request.post("/api/uploads", {
+      data: { filename: "a.gif", contentType: "image/gif", size: 10 },
+    });
+    expect(gif.status()).toBe(400);
+    const forged = await request.put(
+      "/api/storage/local/uploads/2026/12/evil.png?expires=9999999999&signature=00",
+      {
+        data: Buffer.from("x"),
+      },
+    );
+    expect(forged.status()).toBe(403);
+  });
 });
