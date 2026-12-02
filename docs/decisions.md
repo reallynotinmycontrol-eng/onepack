@@ -89,3 +89,15 @@ What the real data changed:
 - **The studio loads in the browser only** (`next/dynamic`, `ssr: false`) and only on `/studio`, so Fabric never reaches other pages' bundles.
 - **The price panel is display only**: the cart (module 6) recomputes base price + second-side surcharge on the server from the saved design.
 - **Still to do in module 5:** presigned R2 uploads with server-side type and pixel-size checks, saving the customisation with front/back snapshots, and the 3D preview.
+
+## 2026-12-02: Module 5, uploads and saving designs
+
+- **Uploads go browser → storage directly** with a presigned PUT (10-minute link). The app only registers the upload (`POST /api/uploads`) and then verifies it (`POST /api/uploads/[id]/complete`), so 15 MB files never stream through the 1-vCPU server.
+- **The server checks the real file, not its name:** the type comes from the first bytes (PNG/JPEG/WEBP/SVG), the pixel size from the image headers, with EXIF rotation applied for phone photos. A small hand-written parser does this, because sharp is not allowed per request. Rasters over 144 megapixels are refused (decompression bombs in the print job).
+- **SVGs with scripts, event handlers, `foreignObject`, external links or entities are refused.** Stored SVGs are also served with `nosniff` and a sandboxing CSP (local driver), and they are only ever shown through `<img>` and rendered by resvg.
+- **Saving a design rebuilds it on the server** (`src/lib/studio/sanitize.ts`): only text and image layers, a fixed list of properties with clamped numbers, image sources taken from our own records (upload id → storage URL, design id → preview), fonts from an allowlist by id, DPI recomputed from the server-measured width. The client's Fabric JSON and DPI are never trusted. This also means the print job can only ever fetch our own files.
+- **Under 150 DPI the save is refused unless the customer accepted the blurry print**; the customisation is then flagged (`lowDpiAccepted`) for admin.
+- **Front/back snapshots** (PNG, max 2 MB each, checked by magic bytes) are stored as `previews/<customisation>/<side>.png`. They are 2D for now; 3D snapshots replace them once the 3D preview exists.
+- **A local storage driver** stands in for R2 in development and tests (`.data/`, git-ignored). Its upload URLs are HMAC-signed with an expiry. It is refused in production unless `STORAGE_DRIVER=local` is set explicitly (only for the Playwright run against the production build).
+- **Simple in-memory rate limits per IP** on uploads and saves (single server; Cloudflare in front).
+- **Saving a design is a "Save design" button for now**; it becomes "Add to cart" (save, then add the customisation by id) in module 6. Orphaned designs and uploads that never reach an order will be cleaned up by a job in module 7.

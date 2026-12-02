@@ -123,6 +123,25 @@ Staging is under the `staging` profile. Stop it after launch with `docker compos
 
 ---
 
+## Cloudflare R2 (uploads and catalogue images)
+
+One bucket for site files (`R2_BUCKET`), exposed through a custom domain (`R2_PUBLIC_URL`, e.g. `https://files.onepac.shop`). Backups use a **separate** bucket (see below).
+
+Browsers upload studio images straight to R2 with presigned URLs, and the studio draws R2 images on a canvas, so the bucket needs a CORS rule (R2 → bucket → Settings → CORS policy):
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://onepac.shop", "https://staging.onepac.shop", "http://localhost:3000"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+The API token for the app needs **Object Read & Write** on this bucket only. Without `R2_*` variables, development and tests store files under `.data/` instead.
+
 ## Backups
 
 Nightly encrypted `pg_dump` to a separate R2 bucket, kept 30 days. Hostinger's weekly snapshots come on top.
