@@ -2,6 +2,8 @@
  * All user-facing copy lives here so a German version can be added later
  * (CLAUDE.md section 9). Import from "@/content/strings" rather than this file.
  */
+import { operator } from "./legal.en";
+
 export const en = {
   brand: {
     name: "ONE·PAC",
@@ -526,9 +528,9 @@ export const en = {
       addressLabel: "Studio and pickup",
       emailLabel: "Email",
       phoneLabel: "Phone",
-      // TODO(onepac): business email and phone (replace the current Yahoo address).
-      email: "hello@onepac.shop",
-      phone: null as string | null,
+      // Business email and phone: set once, in src/content/legal.en.ts (operator).
+      email: operator.email,
+      phone: operator.phone,
       // TODO(onepac): opening hours for pickups. Hidden while null.
       hours: null as string | null,
     },

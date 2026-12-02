@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/lib/db";
 import type { Sort } from "./params";
 import * as q from "./queries";
+import { parseSetting, settingDefaults } from "@/lib/settings";
 
 /**
  * Cached catalogue reads for pages. Tagged so admin edits (module 7) can call
@@ -72,3 +73,19 @@ export async function getShippingRates() {
 }
 
 export type { GarmentSummary, ListingDetail, ProductCardData, ThemeSummary } from "./queries";
+
+/** VAT registration and number (Impressum, receipts). Admin setting changes refresh it. */
+export async function getVatInfo(): Promise<{ registered: boolean; number: string | null }> {
+  "use cache";
+  tagged();
+  const rows = await db.setting.findMany({ where: { key: { in: ["vat.registered", "vat.number"] } } });
+  const read = <K extends "vat.registered" | "vat.number">(key: K) => {
+    const row = rows.find((r) => r.key === key);
+    try {
+      return row ? parseSetting(key, row.value) : settingDefaults[key];
+    } catch {
+      return settingDefaults[key];
+    }
+  };
+  return { registered: read("vat.registered"), number: read("vat.number") };
+}
