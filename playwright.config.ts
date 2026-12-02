@@ -26,7 +26,15 @@ export default defineConfig({
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     // No R2 in tests: the local storage driver stands in (never used in real production).
-    env: { ENABLE_STYLEGUIDE: "true", STORAGE_DRIVER: "local", LOCAL_STORAGE_DIR: ".data/e2e-storage" },
+    // Payments: a fake gateway stands in for Stripe's hosted page; orders still come only from
+    // webhooks signed with this test secret (the tests sign them, like Stripe would).
+    env: {
+      ENABLE_STYLEGUIDE: "true",
+      STORAGE_DRIVER: "local",
+      LOCAL_STORAGE_DIR: ".data/e2e-storage",
+      PAYMENTS_DRIVER: "fake",
+      STRIPE_WEBHOOK_SECRET: "whsec_e2e_only_not_a_real_secret",
+    },
     timeout: 60_000,
   },
 });
