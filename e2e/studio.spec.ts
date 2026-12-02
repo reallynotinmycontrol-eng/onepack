@@ -101,7 +101,9 @@ test("changing the shirt colour keeps auto-coloured text readable", async ({ pag
   await expect(page.getByText("This colour is hard to read on the shirt.")).toBeVisible();
 });
 
-test("saves a design after the upload finishes, asking for consent when blurry", async ({ page }) => {
+test("adds a design to the cart after the upload finishes, asking for consent when blurry", async ({
+  page,
+}) => {
   const png = await sharp({ create: { width: 600, height: 600, channels: 4, background: "#1f3d2b" } })
     .png()
     .toBuffer();
@@ -111,18 +113,28 @@ test("saves a design after the upload finishes, asking for consent when blurry",
   const layers = page.locator("section[aria-labelledby=layers-heading]");
   await expect(layers.getByText(/\d+ DPI/)).toBeVisible(); // upload verified by the server
   await page.getByRole("button", { name: "Add text" }).click();
+  await page.getByRole("group", { name: "Size" }).getByText("L", { exact: true }).click();
 
   const note = page.locator("#studio-save-note");
   await page.getByLabel("Width (cm)").fill("20"); // the text layer is selected: widen it
   await layers.getByRole("button", { name: "badge.png" }).click();
   await page.getByLabel("Width (cm)").fill("25"); // now the image is blurry
   // Saving is blocked (aria-disabled) and the note under the button says why.
-  await expect(page.getByRole("button", { name: "Save design" })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: "Add to cart" })).toHaveAttribute("aria-disabled", "true");
   await expect(note).toHaveText("Please accept the blurry print first, or make the image smaller.");
 
   await page.getByLabel("I accept a blurry print for low-resolution images.").check();
-  await page.getByRole("button", { name: "Save design" }).click();
-  await expect(note).toHaveText("Design saved. Ordering opens soon.");
+  await page.getByRole("button", { name: "Add to cart" }).click();
+
+  // The saved design lands in the cart, priced by the server.
+  await expect(page).toHaveURL("/cart");
+  const line = page
+    .getByRole("list", { name: "Items in your cart" })
+    .getByRole("listitem")
+    .filter({ hasText: "Your design" });
+  await expect(line).toContainText("T-Shirt · Black · L");
+  await expect(line).toContainText("Low-resolution image accepted");
+  await expect(line).toContainText("CHF 49.99");
 });
 
 test("an image that fails to decode is refused in the browser", async ({ page }) => {

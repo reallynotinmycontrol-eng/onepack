@@ -16,6 +16,7 @@ const pages = [
   "/faq",
   "/shipping-returns",
   "/studio",
+  "/cart",
 ];
 
 for (const path of pages) {
