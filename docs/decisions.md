@@ -112,3 +112,17 @@ What the real data changed:
 - **Reading the clock needs `connection()` first** (the cart-expiry check): partial prefetching prerenders cookie-based parts too, where `new Date()` is not allowed.
 - **Country and shipping method are stored on the cart**, so the shipping cost is shown before payment (UWG) and checkout charges the same.
 - **The studio's last step is now "Add to cart"**: choose a size, save the design, add it by id, go to the cart.
+
+## 2026-12-02: Module 6, step 2: Stripe Checkout, webhook, order page
+
+- **"Continue to payment" re-prices and freezes the cart** (`CheckoutAttempt.snapshot`, zod-validated) and creates a Stripe Checkout Session from exactly those numbers (unit price incl. surcharge per line, one fixed shipping option). Building the session parameters asserts that Stripe's total equals the snapshot total. The attempt id is the Stripe idempotency key.
+- **Orders are created only by the signed webhook** (`/api/stripe/webhook`, rule 5.2). The signature is checked on the raw body; then, in one transaction: the event id is inserted with `ON CONFLICT DO NOTHING` (a re-delivery stops there), the checkout attempt row is locked with `FOR UPDATE` (so `completed` + `async_payment_succeeded` for one payment can't make two orders), and the order is built from the snapshot, not by re-pricing. Concurrent duplicate deliveries are covered by a test.
+- **The amount Stripe charged is compared with the snapshot.** A mismatch still creates the order (the money is taken) but writes `CHECK PAYMENT` into the internal note for staff.
+- **Delayed payment methods**: `completed` with `payment_status` other than `paid` waits for `async_payment_succeeded`; `expired` / `async_payment_failed` close the attempt without an order.
+- **Shipping country is locked in Stripe** to the one the shipping price was calculated for; pickup collects no address.
+- **Order numbers `OP-<year>-<00001>`** come from a Postgres sequence (`order_number_seq`): concurrency-safe, never reused, gaps allowed.
+- **Order pages need a secret key** (`/order/OP-2026-00015?key=<48 hex>`, compared in constant time), because order numbers are sequential. Without it the page is a not-found.
+- **The success page (`/order/confirm`) never creates or changes anything**: it waits for the webhook's order (auto-refresh every 2 s for a minute), then redirects to the order page.
+- **The cart keeps items added after checkout started**: only the snapshot's lines are removed when the order is created.
+- **A fake payment gateway** stands in for Stripe's hosted page in development and the Playwright run (`PAYMENTS_DRIVER=fake`, refused in production otherwise). It cannot create orders: tests sign webhooks with a test secret exactly like Stripe does, so the real webhook route and order logic are what's tested.
+- **Stripe SDK 23 with its fetch HTTP client** (works behind proxies). The webhook validates only the session fields it uses with its own zod schema, so a Stripe API-version change can't silently break orders.
