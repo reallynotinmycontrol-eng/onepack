@@ -25,6 +25,7 @@ const META_KEYS = [
   "uploadId",
   "designId",
   "autoColour",
+  "fontId",
 ] as const;
 FabricObject.customProperties = [...META_KEYS];
 
@@ -40,6 +41,8 @@ type Meta = {
   designId?: string;
   /** Text follows the garment colour for contrast. */
   autoColour?: boolean;
+  /** Studio font id (see src/lib/studio/fonts.ts); the server only trusts this, not the family. */
+  fontId?: string;
 };
 
 type StudioObject = FabricObject & Meta;
@@ -76,14 +79,15 @@ export interface FabricStudio {
       designId?: string;
       kind: LayerKind;
     },
-  ) => Promise<void>;
-  setLayerUpload: (layerId: string, uploadId: string) => void;
+  ) => Promise<string>;
+  /** Attach the verified upload to an image layer; the server-measured width replaces the local one. */
+  setLayerUpload: (layerId: string, uploadId: string, widthPx: number | null) => void;
   remove: (layerId: string) => void;
   move: (layerId: string, direction: "up" | "down") => void;
   applyPreset: (preset: PresetId) => void;
   setWidthCm: (cm: number) => void;
   setAngle: (deg: number) => void;
-  setText: (props: { text?: string; fontFamily?: string; fill?: string | "auto" }) => void;
+  setText: (props: { text?: string; fontId?: string; fill?: string | "auto" }) => void;
   nudge: (dx: number, dy: number) => void;
   /** Snapshot of one side as a PNG data URL (for previews and add-to-cart). */
   snapshot: (side: Side, multiplier?: number) => string | null;
@@ -97,7 +101,7 @@ export interface FabricStudio {
 export function useFabricStudio(opts: {
   areas: Record<Side, PrintArea>;
   garmentHex: string;
-  fonts: string[];
+  fonts: { id: string; family: string }[];
 }): FabricStudio {
   const canvases = useRef<Partial<Record<Side, Canvas>>>({});
   const [side, setSide] = useState<Side>("FRONT");
@@ -132,7 +136,9 @@ export function useFabricStudio(opts: {
           heightPx: o.getScaledHeight(),
           angle: Math.round(o.angle ?? 0),
           dpi: o.kind === "text" ? null : layerDpi(o.naturalWidthPx ?? null, o.getScaledWidth()),
-          ...(o instanceof IText ? { text: o.text, fontFamily: o.fontFamily, fill: String(o.fill) } : {}),
+          ...(o instanceof IText
+            ? { text: o.text, fontFamily: o.fontFamily, fontId: o.fontId, fill: String(o.fill) }
+            : {}),
         }));
     }
     setLayers(next);
@@ -249,7 +255,7 @@ export function useFabricStudio(opts: {
 
   const addText = useCallback(() => {
     const text = new IText("Your text", {
-      fontFamily: fontsRef.current[0],
+      fontFamily: fontsRef.current[0]?.family,
       fontSize: 72,
       fill: autoTextColour(),
       textAlign: "center",
@@ -260,6 +266,7 @@ export function useFabricStudio(opts: {
       label: "Text",
       naturalWidthPx: null,
       autoColour: true,
+      fontId: fontsRef.current[0]?.id,
     });
     const p = presetPlacement("centre", areasRef.current[side]);
     text.set({ originX: "center", originY: "top", left: p.centerX, top: p.top });
@@ -269,20 +276,22 @@ export function useFabricStudio(opts: {
   const addImage: FabricStudio["addImage"] = useCallback(
     async (src, meta) => {
       const img = (await FabricImage.fromURL(src, { crossOrigin: "anonymous" })) as FabricImage & Meta;
-      Object.assign(img, { layerId: newLayerId(), ...meta });
+      const layerId = newLayerId();
+      Object.assign(img, { layerId, ...meta });
       // Start as large as the preset allows while staying sharp (≥ 250 DPI).
       const sharpMax = meta.naturalWidthPx ? maxWidthForDpi(meta.naturalWidthPx, 250) : undefined;
       place(img, side === "BACK" ? "full-back" : "centre", side, sharpMax);
       addObject(img as unknown as StudioObject);
+      return layerId;
     },
     [addObject, place, side],
   );
 
   const setLayerUpload = useCallback(
-    (layerId: string, uploadId: string) => {
+    (layerId: string, uploadId: string, widthPx: number | null) => {
       const hit = find(layerId);
       if (hit) {
-        (hit.obj as StudioObject).uploadId = uploadId;
+        Object.assign(hit.obj, { uploadId, naturalWidthPx: widthPx });
         sync();
       }
     },
@@ -349,7 +358,8 @@ export function useFabricStudio(opts: {
       mutate((o) => {
         if (!(o instanceof IText)) return;
         if (props.text !== undefined) o.set({ text: props.text.slice(0, 200) });
-        if (props.fontFamily) o.set({ fontFamily: props.fontFamily });
+        const font = props.fontId ? fontsRef.current.find((f) => f.id === props.fontId) : undefined;
+        if (font) Object.assign(o, { fontId: font.id }).set({ fontFamily: font.family });
         if (props.fill === "auto") Object.assign(o, { autoColour: true }).set({ fill: autoTextColour() });
         else if (props.fill) Object.assign(o, { autoColour: false }).set({ fill: props.fill });
       }),

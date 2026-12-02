@@ -13,6 +13,7 @@ import { formatChf } from "@/lib/money";
 import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side } from "@/lib/studio/geometry";
 import type { StudioConfig } from "@/lib/studio/config";
 import { Mockup } from "./mockup";
+import { errorMessage, uploadFile } from "./upload-client";
 import { useFabricStudio, type LayerInfo } from "./use-fabric-studio";
 
 export interface StudioFont {
@@ -46,8 +47,13 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
   const [colourCode, setColourCode] = useState(config.colours[0]?.code ?? "");
   const colour = config.colours.find((c) => c.code === colourCode) ?? config.colours[0];
   const garmentHex = colour?.hex ?? "#ffffff";
-  const studio = useFabricStudio({ areas: config.areas, garmentHex, fonts: fonts.map((f) => f.family) });
+  const studio = useFabricStudio({ areas: config.areas, garmentHex, fonts });
   const [uploadError, setUploadError] = useState<string | null>(null);
+  /** Upload state per image layer; absent = done (or not an upload). */
+  const [uploads, setUploads] = useState<Record<string, "uploading" | "failed">>({});
+  const [save, setSave] = useState<{ state: "idle" | "saving" | "saved" | "error"; message?: string }>({
+    state: "idle",
+  });
   const [acceptBlurry, setAcceptBlurry] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const editorHelpId = useId();
@@ -79,13 +85,56 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
     if (!UPLOAD_TYPES.includes(file.type)) return setUploadError(t.studio.fileWrongType);
     if (file.size > MAX_UPLOAD_BYTES) return setUploadError(t.studio.fileTooBig);
     const url = URL.createObjectURL(file);
+    let layerId: string;
     try {
+      // Show the image straight away from the local file; the upload runs in the background.
       const naturalWidthPx = await measure(file, url);
-      // TODO(module 5, uploads): upload to R2 via a presigned URL and set the layer's uploadId.
-      await studio.addImage(url, { kind: "image", label: file.name.slice(0, 40), naturalWidthPx });
+      layerId = await studio.addImage(url, { kind: "image", label: file.name.slice(0, 40), naturalWidthPx });
     } catch {
       setUploadError(t.studio.fileUnreadable);
       URL.revokeObjectURL(url);
+      return;
+    }
+    setUploads((u) => ({ ...u, [layerId]: "uploading" }));
+    try {
+      const { uploadId, widthPx } = await uploadFile(file);
+      studio.setLayerUpload(layerId, uploadId, widthPx);
+      setUploads((u) => Object.fromEntries(Object.entries(u).filter(([id]) => id !== layerId)));
+    } catch (err) {
+      setUploads((u) => ({ ...u, [layerId]: "failed" }));
+      setUploadError((err as Error).message);
+    }
+  };
+
+  const pendingUploads = allLayers.filter((l) => uploads[l.layerId] === "uploading").length;
+  const failedUploads = allLayers.filter((l) => uploads[l.layerId] === "failed").length;
+  const saveBlocker =
+    usedSides.length === 0
+      ? t.studio.noLayers
+      : pendingUploads > 0
+        ? t.studio.waitForUploads
+        : failedUploads > 0
+          ? t.studio.removeFailedUploads
+          : blurry.length > 0 && !acceptBlurry
+            ? t.studio.acceptFirst
+            : null;
+
+  const onSave = async () => {
+    if (saveBlocker) return;
+    setSave({ state: "saving" });
+    const design = studio.exportDesign(colourCode, config.garment.code, acceptBlurry);
+    const snapshots = Object.fromEntries(usedSides.map((s) => [s, studio.snapshot(s, 1)]));
+    try {
+      const res = await fetch("/api/customisations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ design, snapshots }),
+      });
+      if (!res.ok) throw new Error(await errorMessage(res));
+      // TODO(cart module): add the saved customisation to the cart by id.
+      setSave({ state: "saved", message: t.studio.saved });
+    } catch (err) {
+      setSave({ state: "error", message: (err as Error).message });
     }
   };
 
@@ -268,6 +317,7 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
           layers={studio.layers[studio.side]}
           selectedId={studio.selected?.layerId ?? null}
           studio={studio}
+          uploads={uploads}
         />
 
         <PropertiesPanel layer={studio.selected} studio={studio} fonts={fonts} garmentHex={garmentHex} />
@@ -307,12 +357,32 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
               </dd>
             </div>
           </dl>
-          {/* TODO(cart module): save the customisation (studio.exportDesign + snapshots) and add it to the cart. */}
-          <Button className="mt-4 w-full" size="lg" disabled aria-describedby="studio-cart-note">
-            {t.studio.addToCart}
+          {/* TODO(cart module): this becomes "Add to cart" (save, then add the customisation to the cart). */}
+          <Button
+            className="mt-4 w-full"
+            size="lg"
+            onClick={() => void onSave()}
+            disabled={save.state === "saving"}
+            aria-disabled={!!saveBlocker}
+            aria-describedby="studio-save-note"
+          >
+            {save.state === "saving" ? t.studio.saving : t.studio.saveDesign}
           </Button>
-          <p id="studio-cart-note" className="text-fg-muted mt-2 text-sm">
-            {t.studio.cartComingSoon}
+          <p
+            id="studio-save-note"
+            role="status"
+            className={cn(
+              "mt-2 text-sm",
+              save.state === "error"
+                ? "text-danger font-semibold"
+                : save.state === "saved"
+                  ? "text-success font-semibold"
+                  : "text-fg-muted",
+            )}
+          >
+            {save.state === "idle" || save.state === "saving"
+              ? (saveBlocker ?? t.studio.cartComingSoon)
+              : save.message}
           </p>
         </section>
       </aside>
@@ -324,10 +394,12 @@ function LayersPanel({
   layers,
   selectedId,
   studio,
+  uploads,
 }: {
   layers: LayerInfo[];
   selectedId: string | null;
   studio: ReturnType<typeof useFabricStudio>;
+  uploads: Record<string, "uploading" | "failed">;
 }) {
   return (
     <section aria-labelledby="layers-heading" className="rounded-card bg-surface shadow-card p-4">
@@ -356,7 +428,9 @@ function LayersPanel({
                 >
                   {l.kind === "text" ? `“${l.text ?? ""}”` : l.label}
                 </button>
-                {l.kind !== "text" && l.dpi !== null && (
+                {uploads[l.layerId] === "uploading" && <Badge tone="neutral">{t.studio.uploading}</Badge>}
+                {uploads[l.layerId] === "failed" && <Badge tone="danger">{t.studio.uploadFailed}</Badge>}
+                {!uploads[l.layerId] && l.kind !== "text" && l.dpi !== null && (
                   <Badge tone={rating === "good" ? "success" : rating === "warning" ? "warning" : "danger"}>
                     {t.studio.dpi(l.dpi)}
                   </Badge>
@@ -493,10 +567,8 @@ function PropertiesPanel({
                 {t.studio.font}
                 <Select
                   id={ids.font}
-                  value={fonts.find((f) => f.family === layer.fontFamily)?.id ?? fonts[0]?.id}
-                  onChange={(e) =>
-                    studio.setText({ fontFamily: fonts.find((f) => f.id === e.target.value)?.family })
-                  }
+                  value={layer.fontId ?? fonts[0]?.id}
+                  onChange={(e) => studio.setText({ fontId: e.target.value })}
                 >
                   {fonts.map((f) => (
                     <option key={f.id} value={f.id}>
