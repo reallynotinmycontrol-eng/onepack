@@ -126,3 +126,14 @@ What the real data changed:
 - **The cart keeps items added after checkout started**: only the snapshot's lines are removed when the order is created.
 - **A fake payment gateway** stands in for Stripe's hosted page in development and the Playwright run (`PAYMENTS_DRIVER=fake`, refused in production otherwise). It cannot create orders: tests sign webhooks with a test secret exactly like Stripe does, so the real webhook route and order logic are what's tested.
 - **Stripe SDK 23 with its fetch HTTP client** (works behind proxies). The webhook validates only the session fields it uses with its own zod schema, so a Stripe API-version change can't silently break orders.
+
+## 2026-12-02: Module 6, step 3: emails and the job queue
+
+- **pg-boss queue in the same Postgres** (`src/lib/jobs`). Workers start inside the app process from `instrumentation.ts` (one container on the KVM 1; `JOBS_WORKER=off` disables them, e.g. if they move to their own container). If they can't start, pages still serve and jobs wait in Postgres. Print rendering (module 7) will run in a worker thread so resvg doesn't block requests.
+- **The confirmation email is queued inside the order's transaction**: pg-boss writes the job through the Prisma transaction (`prismaExecutor`), so an order never exists without its email job, and a failed order leaves no email behind. Tested both ways.
+- **Each email is sent at most once**: an `EmailLog` row per (order, kind) is checked before sending, Resend gets an idempotency key `<orderId>:<kind>`, and the queue uses the same singleton key. Retries back off (5 tries, from 30 s, kept a week).
+- **Emails**: order confirmation (UWG: instant), a "new order" alert to `ADMIN_ALERT_EMAIL`, and status emails for ready-for-pickup, shipped (with tracking), cancelled and refunded (`enqueueEmail`, used by the admin in module 7). Intros come from the `email.*` settings. Every email carries the Impressum address and contact email, and has a plain-text part.
+- **Templates use React Email** with the brand colours written as hex values (email clients don't support CSS variables).
+- **Mail drivers**: Resend when `RESEND_API_KEY` + `EMAIL_FROM` are set; otherwise a file mailbox (development, tests; refused in production unless `MAIL_DRIVER=file`).
+- **The standalone server changes its working directory** to `.next/standalone`, so relative paths for the dev mailbox and local storage land there; the Playwright config passes absolute paths.
+- **Two app processes on one database share its job queue.** Staging and production have separate databases, so they never take each other's jobs; any extra local server pointed at a test database will (that is how a stray dev server once "lost" a staff alert in a test run).
