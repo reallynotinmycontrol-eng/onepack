@@ -101,3 +101,14 @@ What the real data changed:
 - **A local storage driver** stands in for R2 in development and tests (`.data/`, git-ignored). Its upload URLs are HMAC-signed with an expiry. It is refused in production unless `STORAGE_DRIVER=local` is set explicitly (only for the Playwright run against the production build).
 - **Simple in-memory rate limits per IP** on uploads and saves (single server; Cloudflare in front).
 - **Saving a design is a "Save design" button for now**; it becomes "Add to cart" (save, then add the customisation by id) in module 6. Orphaned designs and uploads that never reach an order will be cleaned up by a job in module 7.
+
+## 2026-12-02: Module 6, step 1: cart
+
+- **Guest cart in an httpOnly cookie** (`op_cart`, a random 96-bit id, 30 days, `SameSite=Lax`, `Secure` in production). No customer accounts in v1.
+- **All pricing in one server function** (`src/lib/cart/pricing.ts`): garment base price + variant delta, the second-side surcharge for studio designs printed front and back (from settings), shipping from the zone of the chosen country (rest-of-world zone as fallback, free above a rate's threshold), and the VAT contained in the total when VAT-registered. Checkout (step 2) will freeze exactly this result.
+- **Cart actions take ids and quantities only** and check them: a variant must belong to the listing's garment, a studio design gets the variant of its own colour in the chosen size, a shipping rate must belong to the country's zone, quantities are 1–99, and every change is scoped to the visitor's own cart id. Products that stop being sold stay in the cart but out of the totals, with a note.
+- **The cart page works without JavaScript**: plain forms on server actions; a small client script only auto-submits the quantity, country and method controls.
+- **Server actions call `refresh()`**: in Next 16 they don't refresh the page on their own, so without it the cart and the header count stayed stale.
+- **Reading the clock needs `connection()` first** (the cart-expiry check): partial prefetching prerenders cookie-based parts too, where `new Date()` is not allowed.
+- **Country and shipping method are stored on the cart**, so the shipping cost is shown before payment (UWG) and checkout charges the same.
+- **The studio's last step is now "Add to cart"**: choose a size, save the design, add it by id, go to the cart.
