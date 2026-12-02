@@ -137,3 +137,14 @@ What the real data changed:
 - **Mail drivers**: Resend when `RESEND_API_KEY` + `EMAIL_FROM` are set; otherwise a file mailbox (development, tests; refused in production unless `MAIL_DRIVER=file`).
 - **The standalone server changes its working directory** to `.next/standalone`, so relative paths for the dev mailbox and local storage land there; the Playwright config passes absolute paths.
 - **Two app processes on one database share its job queue.** Staging and production have separate databases, so they never take each other's jobs; any extra local server pointed at a test database will (that is how a stray dev server once "lost" a staff alert in a test run).
+
+## 2026-12-02: Module 7, step 1: staff sign-in
+
+- **Auth.js (v5) credentials sign-in, admin only**: email + password + a 6-digit authenticator code (TOTP, RFC 6238), all checked together. Every failure shows the same message. 2FA is mandatory; there is no account without it.
+- **No library for passwords or TOTP**: scrypt from Node (`N=2^15, r=8, p=1`, salted, constant-time compare, also spent for unknown emails) and a 60-line TOTP checked against the RFC test vectors. One step (30 s) of clock drift is allowed; each code works once (the last used step is stored and claimed atomically).
+- **TOTP secrets are encrypted at rest** with AES-256-GCM, key derived from `AUTH_SECRET` (HKDF). Rotating `AUTH_SECRET` signs everyone out and means re-enrolling.
+- **Invite-only accounts**: `pnpm admin:invite <email> "<name>" OWNER|PRODUCTION` (or `docker compose run --rm migrate tsx scripts/admin-invite.ts …` on the server) prints a one-time setup link valid 48 hours; only its SHA-256 is stored. The setup page shows a QR code and the key as text, and the first code proves the app works before the account is enabled. Re-inviting someone resets their password and 2FA (lost phone). No self-service password reset by email, so a stolen mailbox isn't enough to take over an account.
+- **Sessions are signed JWT cookies for 8 hours**, but every admin page and action re-reads the account (`requireAdmin`), so deactivating someone locks them out on their next click. Roles: `OWNER` (everything) and `PRODUCTION`; owner-only pages (settings) show a not-found to production staff.
+- **Rate limits**: 20 sign-in attempts per IP and 8 per email per 15 minutes (in memory; one app process). Logins, failed logins, invites and enrolments go to `AuditLog`.
+- **Route groups**: the shop pages moved into `src/app/(shop)` with the header/footer layout; the admin (`src/app/admin`) has its own chrome and is `noindex`. URLs didn't change.
+- **Not a 404 status for a wrong role**: admin pages stream, so the status is already sent; the server-side check still means no admin content is sent.

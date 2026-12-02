@@ -31,9 +31,12 @@ RUN pnpm build
 # ── Migrations / seed ─────────────────────────────────────────────────────────
 FROM deps AS migrate
 ENV NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
-COPY src/lib/settings.ts ./src/lib/settings.ts
+COPY tsconfig.json ./
+COPY src/lib ./src/lib
+COPY scripts/admin-invite.ts ./scripts/admin-invite.ts
 USER node
 # Seed (reference data only in production): docker compose run --rm migrate prisma db seed
+# Invite staff:  docker compose run --rm migrate tsx scripts/admin-invite.ts <email> "<name>" OWNER
 CMD ["prisma", "migrate", "deploy"]
 
 # ── Runtime ───────────────────────────────────────────────────────────────────
