@@ -10,12 +10,12 @@ import { requireAdmin } from "@/lib/admin/session";
 export const metadata: Metadata = { title: t.admin.title, robots: { index: false, follow: false } };
 
 const NAV = [
-  { href: "/admin", label: t.admin.navItems.orders },
-  { href: "/admin/designs", label: t.admin.navItems.designs },
-  { href: "/admin/garments", label: t.admin.navItems.garments },
-  { href: "/admin/uploads", label: t.admin.navItems.uploads },
-  { href: "/admin/redirects", label: t.admin.navItems.redirects },
-  { href: "/admin/settings", label: t.admin.navItems.settings },
+  { href: "/admin", label: t.admin.navItems.orders, ownerOnly: false },
+  { href: "/admin/designs", label: t.admin.navItems.designs, ownerOnly: false },
+  { href: "/admin/uploads", label: t.admin.navItems.uploads, ownerOnly: false },
+  { href: "/admin/garments", label: t.admin.navItems.garments, ownerOnly: true },
+  { href: "/admin/redirects", label: t.admin.navItems.redirects, ownerOnly: true },
+  { href: "/admin/settings", label: t.admin.navItems.settings, ownerOnly: true },
 ];
 
 export default function AdminPanelLayout({ children }: LayoutProps<"/admin">) {
@@ -38,7 +38,7 @@ async function Panel({ children }: { children: React.ReactNode }) {
           </Link>
           <nav aria-label={t.admin.nav}>
             <ul className="flex flex-wrap gap-1">
-              {NAV.map((n) => (
+              {NAV.filter((n) => admin.role === "OWNER" || !n.ownerOnly).map((n) => (
                 <li key={n.href}>
                   <Link
                     href={n.href}

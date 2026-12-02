@@ -46,3 +46,4 @@ deploy/*.env
 /playwright-report/
 /blob-report/
 /.data/
+*.bundle
