@@ -489,19 +489,24 @@ enum AdminRole {
 }
 
 model AdminUser {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String
-  role          AdminRole
-  /// argon2/bcrypt hash; null until the user sets a password via an invite link.
-  passwordHash  String?
-  /// Encrypted TOTP secret (2FA is required for /admin).
-  totpSecretEnc String?
-  totpEnabled   Boolean   @default(false)
-  active        Boolean   @default(true)
-  lastLoginAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  email           String    @unique
+  name            String
+  role            AdminRole
+  /// scrypt hash (src/lib/auth/password.ts); null until the user accepts their invite.
+  passwordHash    String?
+  /// TOTP secret, AES-256-GCM sealed with a key from AUTH_SECRET (2FA is required for /admin).
+  totpSecretEnc   String?
+  totpEnabled     Boolean   @default(false)
+  /// Last TOTP step accepted: a code can't be used twice.
+  totpLastStep    Int?
+  /// SHA-256 of the one-time invite token (the token itself is only in the invite link).
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+  active          Boolean   @default(true)
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   auditLogs AuditLog[]
 }
