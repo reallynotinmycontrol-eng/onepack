@@ -248,6 +248,7 @@ export async function orderDetail(db: Db, number: string) {
               sides: {
                 orderBy: { side: "asc" },
                 select: {
+                  id: true,
                   side: true,
                   previewUrl: true,
                   printFileUrl: true,

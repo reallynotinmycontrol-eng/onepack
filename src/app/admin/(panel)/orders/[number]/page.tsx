@@ -28,7 +28,7 @@ async function Detail({ params }: Pick<Props, "params">) {
   const order = /^OP-\d{4}-[\w]+$/.test(number) ? await orderDetail(db, number) : null;
   if (!order) notFound();
   const copy = t.admin.orders;
-  const items = order.items.map(itemView);
+  const items = order.items.map((i) => itemView(i, order.number));
   const next = nextStatuses(order.status, order.fulfilment, admin.role);
 
   return (

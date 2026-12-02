@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { getMailer } from "@/lib/mail/mailer";
+import { handlePrintJob } from "@/lib/print/job";
+import { getStorage } from "@/lib/storage";
 import { handleEmailJob } from "./email";
 import { getBoss, QUEUES, stopBoss } from "./queue";
 
@@ -17,8 +19,38 @@ export async function startWorkers(): Promise<void> {
   await boss.work(QUEUES.email, { batchSize: 1, pollingIntervalSeconds: 1 }, async ([job]) => {
     await handleEmailJob(db, getMailer(), job.data, ctx);
   });
+  // Print files are CPU-heavy: one at a time (CLAUDE.md section 3).
+  await boss.work(
+    QUEUES.print,
+    { batchSize: 1, localConcurrency: 1, pollingIntervalSeconds: 2 },
+    async ([job]) => {
+      await handlePrintJob(db, printDeps(), job.data);
+    },
+  );
   const shutdown = () => void stopBoss();
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);
   console.log("[jobs] workers started");
+}
+
+function printDeps() {
+  return {
+    storage: getStorage(),
+    publicBase: process.env.R2_PUBLIC_URL,
+    fetchImage: fetchImageBytes,
+    webpToPng: async (webp: Uint8Array) => {
+      // sharp only inside a background job, never per request (CLAUDE.md section 2).
+      const sharp = (await import("sharp")).default;
+      return new Uint8Array(await sharp(webp).png().toBuffer());
+    },
+  };
+}
+
+/** Catalogue artwork that isn't on our storage (e.g. still on the old shop during migration). */
+async function fetchImageBytes(url: string): Promise<Uint8Array> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000), redirect: "follow" });
+  if (!res.ok) throw new Error(`Artwork download failed (${res.status})`);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength > 40 * 1024 * 1024) throw new Error("Artwork is too large");
+  return buf;
 }

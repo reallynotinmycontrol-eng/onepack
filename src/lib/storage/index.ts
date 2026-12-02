@@ -22,6 +22,8 @@ export interface ObjectStorage {
   /** First `bytes` bytes of an object. */
   readStart(key: string, bytes: number): Promise<Uint8Array>;
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** The whole object (print jobs only; never in a web request for large files). */
+  get(key: string): Promise<Uint8Array>;
   publicUrl(key: string): string;
 }
 
@@ -86,6 +88,12 @@ class R2Storage implements ObjectStorage {
     );
   }
 
+  async get(key: string) {
+    assertKey(key);
+    const r = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return new Uint8Array(await r.Body!.transformToByteArray());
+  }
+
   publicUrl(key: string) {
     return `${this.base.replace(/\/+$/, "")}/${key}`;
   }
@@ -93,7 +101,9 @@ class R2Storage implements ObjectStorage {
 
 // ── Local (development and tests) ────────────────────────────────────────────
 
-export const LOCAL_ROUTE = "/api/storage/local";
+import { LOCAL_ROUTE } from "./constants";
+
+export { LOCAL_ROUTE };
 
 class LocalStorage implements ObjectStorage {
   readonly driver = "local" as const;
@@ -152,6 +162,10 @@ class LocalStorage implements ObjectStorage {
 
   async read(key: string) {
     return readFile(this.file(key));
+  }
+
+  async get(key: string) {
+    return new Uint8Array(await readFile(this.file(key)));
   }
 
   publicUrl(key: string) {

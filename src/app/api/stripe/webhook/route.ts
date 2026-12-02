@@ -2,7 +2,7 @@ import { apiError } from "@/lib/api";
 import { getStripeForWebhooks } from "@/lib/checkout/gateway";
 import { handleStripeEvent } from "@/lib/checkout/webhook";
 import { db } from "@/lib/db";
-import { enqueueOrderEmails } from "@/lib/jobs/enqueue";
+import { enqueueOrderEmails, enqueuePrintFiles } from "@/lib/jobs/enqueue";
 import { getBoss } from "@/lib/jobs/queue";
 
 /**
@@ -30,7 +30,10 @@ export async function POST(request: Request) {
   // The confirmation email is queued inside the order's transaction (UWG: instant confirmation).
   const boss = await getBoss();
   const result = await handleStripeEvent(db, event, {
-    onOrderCreated: (tx, order) => enqueueOrderEmails(boss, order.id, tx),
+    onOrderCreated: async (tx, order) => {
+      await enqueueOrderEmails(boss, order.id, tx);
+      await enqueuePrintFiles(boss, order.id, tx);
+    },
   });
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }

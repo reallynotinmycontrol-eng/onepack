@@ -30,6 +30,7 @@
     "@prisma/client": "^7.10.1",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.3.1",
+    "@resvg/resvg-js": "2.6.2",
     "clsx": "^2.1.1",
     "fabric": "^7.4.0",
     "next": "16.4.6",

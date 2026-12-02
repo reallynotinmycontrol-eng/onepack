@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { t } from "@/content/strings";
 import type { ItemView } from "@/lib/admin/order-view";
+import { retryPrintFileAction } from "@/lib/admin/order-actions";
 import { formatChf } from "@/lib/money";
 
 const sideName = (s: "FRONT" | "BACK" | null) =>
@@ -45,8 +46,8 @@ export function OrderItemRow({ item, sheet = false }: { item: ItemView; sheet?: 
                 <span>
                   {copy.printFile} ({sideName(f.side).toLowerCase()}):
                 </span>
-                {f.status === "DONE" && f.url && !sheet ? (
-                  <a href={f.url} download className="text-primary font-semibold underline">
+                {f.url && !sheet ? (
+                  <a href={f.url} className="text-primary font-semibold underline">
                     {copy.download(sideName(f.side))}
                   </a>
                 ) : (
@@ -57,6 +58,14 @@ export function OrderItemRow({ item, sheet = false }: { item: ItemView; sheet?: 
                   </Badge>
                 )}
                 {f.error && !sheet && <span className="text-danger text-xs">{f.error}</span>}
+                {f.status === "FAILED" && !sheet && (
+                  <form action={retryPrintFileAction}>
+                    <input type="hidden" name="sideId" value={f.sideId} />
+                    <button type="submit" className="text-primary text-sm font-semibold underline">
+                      {copy.retry(sideName(f.side))}
+                    </button>
+                  </form>
+                )}
               </li>
             ))}
           </ul>

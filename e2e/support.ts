@@ -57,6 +57,11 @@ export function paidSession(sessionId: string, amount: number, email = "anna@exa
 /** A paid order for one Lion Heart T-shirt (L), delivered in Switzerland. Returns its number. */
 export async function placePaidOrder(page: Page, request: APIRequestContext, email: string): Promise<string> {
   await cartWithOneTee(page);
+  return payForCart(page, request, email, 5899);
+}
+
+/** Check out the current cart (on /cart) and play Stripe's webhook for `amount` rappen. */
+export async function payForCart(page: Page, request: APIRequestContext, email: string, amount: number) {
   await page.getByLabel(/accept the terms/).check();
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page).toHaveURL(/\/order\/confirm\?session_id=cs_fake_/);
@@ -64,7 +69,7 @@ export async function placePaidOrder(page: Page, request: APIRequestContext, ema
   const { payload, signature } = signedEvent(
     `evt_${sessionId}`,
     "checkout.session.completed",
-    paidSession(sessionId, 5899, email),
+    paidSession(sessionId, amount, email),
   );
   expect((await postWebhook(request, payload, signature)).status()).toBe(200);
   await expect(page).toHaveURL(/\/order\/OP-\d{4}-\d{5}\?key=/, { timeout: 10_000 });

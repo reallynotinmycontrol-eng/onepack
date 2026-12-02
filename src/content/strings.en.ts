@@ -322,6 +322,7 @@ export const en = {
         FAILED: "Failed",
       } as Record<string, string>,
       download: (side: string) => `Download ${side.toLowerCase()} print file`,
+      retry: (side: string) => `Render the ${side.toLowerCase()} print file again`,
       artwork: "Download artwork",
       artworkMissing: "TODO(onepac): print-ready artwork not uploaded yet",
       minDpi: (dpi: number) => `Lowest DPI ${dpi}`,

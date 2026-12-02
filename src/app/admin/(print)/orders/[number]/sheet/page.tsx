@@ -33,7 +33,7 @@ async function Sheet({ params }: Pick<Props, "params">) {
     margin: 0,
     width: 96,
   });
-  const items = order.items.map(itemView);
+  const items = order.items.map((i) => itemView(i, order.number));
   const pieces = items.reduce((n, i) => n + i.quantity, 0);
 
   return (

@@ -9,12 +9,17 @@ type IDatabase = NonNullable<NonNullable<Parameters<PgBoss["send"]>[2]>["db"]>;
 
 export const QUEUES = {
   email: "email",
+  print: "print-file",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Retry with backoff; failed jobs stay visible for a week for admin. */
-const QUEUE_OPTIONS = { retryLimit: 5, retryDelay: 30, retryBackoff: true, retentionSeconds: 7 * 86_400 };
+const QUEUE_OPTIONS: Record<QueueName, object> = {
+  email: { retryLimit: 5, retryDelay: 30, retryBackoff: true, retentionSeconds: 7 * 86_400 },
+  // A render that fails twice is shown in the admin (with a Retry button) instead of retrying for hours.
+  "print-file": { retryLimit: 2, retryDelay: 60, retryBackoff: true, retentionSeconds: 7 * 86_400 },
+};
 
 let started: Promise<PgBoss> | undefined;
 
@@ -25,7 +30,7 @@ export function getBoss(connectionString = process.env.DATABASE_URL): Promise<Pg
     const boss = new PgBoss({ connectionString, max: 3 });
     boss.on("error", (err) => console.error("[jobs]", err));
     await boss.start();
-    for (const name of Object.values(QUEUES)) await boss.createQueue(name, QUEUE_OPTIONS);
+    for (const name of Object.values(QUEUES)) await boss.createQueue(name, QUEUE_OPTIONS[name]);
     return boss;
   })();
   return started;

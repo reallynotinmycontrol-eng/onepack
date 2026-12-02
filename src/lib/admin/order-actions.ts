@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { t } from "@/content/strings";
 import { db } from "@/lib/db";
-import { enqueueEmail } from "@/lib/jobs/enqueue";
+import { enqueueEmail, queuePrintSide } from "@/lib/jobs/enqueue";
 import { getBoss } from "@/lib/jobs/queue";
 import { changeOrderStatus, OrderActionError, setInternalNote } from "./orders";
 import { requireAdmin } from "./session";
@@ -55,4 +55,28 @@ export async function saveNoteAction(_prev: ActionState, form: FormData): Promis
   await setInternalNote(db, parsed.data.orderId, parsed.data.note, admin.id);
   refresh();
   return { ok: true, message: t.admin.orders.noteSaved };
+}
+
+/** Re-render a print file that failed (after fixing the cause, e.g. missing artwork). */
+export async function retryPrintFileAction(form: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const sideId = z.string().min(1).max(40).parse(form.get("sideId"));
+  const side = await db.customisationSide.findUnique({
+    where: { id: sideId },
+    select: { printFileStatus: true },
+  });
+  if (!side || side.printFileStatus !== "FAILED") return;
+  const boss = await getBoss();
+  await db.$transaction(async (tx) => {
+    await queuePrintSide(boss, sideId, tx);
+    await tx.auditLog.create({
+      data: {
+        actorId: admin.id,
+        action: "print_file.retried",
+        entityType: "CustomisationSide",
+        entityId: sideId,
+      },
+    });
+  });
+  refresh();
 }

@@ -158,3 +158,15 @@ What the real data changed:
 - **"Mark refunded" doesn't move money.** The owner refunds in the Stripe dashboard first; the button says so. Refunding through the Stripe API from the admin can come later.
 - **Order page**: items with previews and SKU, low-DPI flag, print-file status and downloads (the files themselves come in step 3), catalogue artwork download (TODO(onepac) until originals arrive), customer, delivery, history with who did what, emails sent, and a staff-only note.
 - **A4 job sheet** (`/admin/orders/<number>/sheet`): opens without the admin header, prints on one A4 page per order where possible, with a QR code back to the order and Printed / Checked / Packed boxes.
+
+## 2026-12-02: Module 7, step 3: print files
+
+- **When**: the Stripe webhook queues one `print-file` job per printed side of every customer design in the order, inside the order's transaction (like the emails). The admin order page shows Queued / Rendering / Ready / Failed per side.
+- **Concurrency 1** (`localConcurrency: 1`), 2 retries with backoff; after that the side shows **Failed** with the reason and a **Retry** button (audited).
+- **The print SVG is built on the server from the sanitised Fabric JSON**, not from an SVG export sent by the browser. The browser's SVG would be untrusted input (scripts, external URLs, anything); the sanitised JSON only holds what we validated, and image sources come from our own upload/design records. This is a small change to the wording of CLAUDE.md section 6 ("rendered from the editor's SVG export"); the result is the same file.
+- **It reproduces Fabric 7's geometry** (origin point, rotation about the centre, scale/flip, and text metrics: line height = font size × 1.13 × line height, baseline at 0.778). A Playwright test draws the same layers with real Fabric.js in Chromium and with our resvg path: the inked area matches to within 1 editor pixel (0.5 mm), 96–100 % overlap. Breaking the maths makes it fail.
+- **Output**: per printed side, a transparent PNG of the print area at 300 DPI (30 × 40 cm → 3543 × 4724 px), rendered by `@resvg/resvg-js` `renderAsync` (runs off the main thread), with only our fonts and no system fonts or external files.
+- **Fonts**: Archivo Black and Bebas Neue (SIL OFL) and Permanent Marker (Apache 2.0) TTFs are committed in `assets/fonts/` with their licences, and copied next to the server in the Docker image.
+- **WebP uploads are converted to PNG with sharp inside the print job** (resvg can't embed WebP). That keeps the rule's intent: sharp never runs in a web request, only in background jobs.
+- **Ready-made designs print from `artworkUrl`**, falling back to the preview image until OnePac supplies the originals (TODO(onepac)).
+- **Print files are private to staff**: downloaded through `/api/admin/print-files/<side>` (signed-in staff only, named `<order number>-front.png`), stored under an unguessable key.
