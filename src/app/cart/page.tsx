@@ -5,10 +5,10 @@ import { removeItem, setDelivery, updateQuantity } from "./actions";
 import { Breadcrumbs } from "@/components/catalogue/breadcrumbs";
 import { CatalogueImg } from "@/components/catalogue/catalogue-img";
 import { AutoSubmitRadio, AutoSubmitSelect } from "@/components/cart/auto-submit";
+import { CheckoutForm } from "@/components/checkout/checkout-form";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { Checkbox } from "@/components/ui/field";
 import { t } from "@/content/strings";
 import { deliveryCountries, MAX_QUANTITY, priceCart, type PricedCart } from "@/lib/cart/pricing";
 import { currentCartId } from "@/lib/cart/session";
@@ -232,28 +232,7 @@ function Summary({ cart }: { cart: PricedCart }) {
           ? t.cart.vatIncluded(rate, formatChf(cart.vat.includedRappen))
           : t.cart.pricesInclVat}
       </p>
-      {/* TODO(checkout step): post to the checkout action, which re-prices the cart and creates the Stripe session. */}
-      <form className="mt-4 flex flex-col gap-3">
-        <Checkbox
-          name="terms"
-          required
-          label={
-            <>
-              {t.cart.terms}{" "}
-              <Link href="/terms" className="text-primary font-semibold underline underline-offset-4">
-                {t.cart.termsLink}
-              </Link>
-              .
-            </>
-          }
-        />
-        <Button type="submit" size="lg" disabled aria-describedby="checkout-note">
-          {t.cart.checkout}
-        </Button>
-        <p id="checkout-note" className="text-fg-muted text-sm">
-          {t.cart.checkoutSoon}
-        </p>
-      </form>
+      <CheckoutForm />
     </aside>
   );
 }
