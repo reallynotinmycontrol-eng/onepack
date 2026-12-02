@@ -1,12 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 // Runs against the seeded sample catalogue (prisma/seed.ts): 5 designs, T-shirt CHF 49.99, cap CHF 35.00.
+// Admin tests add short-lived designs of their own (no theme), so design counts are lower bounds.
 
 test("shop lists designs with CHF prices and can sort by name", async ({ page }) => {
   await page.goto("/shop?sort=name");
   // Results stream in after the page shell; wait for them before reading (allTextContents doesn't wait).
-  await expect(page.getByRole("article")).toHaveCount(5);
+  await expect(page.getByRole("article").filter({ hasText: "Zürich Skyline" })).toBeVisible();
   const titles = await page.getByRole("article").getByRole("heading", { level: 3 }).allTextContents();
+  expect(titles.length).toBeGreaterThanOrEqual(5);
   expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b, "en")));
   expect(titles).toEqual(expect.arrayContaining(["Afro Pride", "Lion Heart", "Zürich Skyline"]));
   await expect(page.getByRole("article").filter({ hasText: "Afro Pride" })).toContainText("CHF 49.99");
@@ -77,6 +79,9 @@ test("shipping page shows the configured rates", async ({ page }) => {
 
 test("home shows new designs and themes", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "New designs" }).getByRole("article")).toHaveCount(5);
+  const fresh = page.getByRole("region", { name: "New designs" }).getByRole("article");
+  await expect(fresh.first()).toBeVisible();
+  expect(await fresh.count()).toBeGreaterThanOrEqual(5);
+  expect(await fresh.count()).toBeLessThanOrEqual(8);
   await expect(page.getByRole("region", { name: "Shop by theme" }).getByRole("link")).toHaveCount(3);
 });

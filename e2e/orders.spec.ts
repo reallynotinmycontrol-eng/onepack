@@ -136,6 +136,8 @@ test("a studio design gets print files after payment, downloadable by staff", as
     .poll(
       async () => {
         await page.reload();
+        // The order streams in after the page shell: wait for it before counting.
+        await expect(items.getByText("Customer design")).toBeVisible();
         return items.getByRole("link", { name: /Download (front|back) print file/ }).count();
       },
       { timeout: 45_000, intervals: [1_000] },

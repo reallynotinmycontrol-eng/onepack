@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { codeAt, enrol, login, sql } from "./support";
+import { enrol, login, nextCode, sql } from "./support";
 
 test("the admin is closed to visitors and not indexed", async ({ page }) => {
   for (const path of ["/admin", "/admin/settings"]) {
@@ -24,7 +24,7 @@ test("an invited owner sets up 2FA, signs in and out", async ({ page }, info) =>
   await expect(page.getByText("Wrong email, password or code.")).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/login/);
 
-  await login(page, email, codeAt(secret, Date.now()));
+  await login(page, email, nextCode(secret));
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
   await expect(page.getByText("Olivia Owner (Owner)")).toBeVisible();
@@ -41,7 +41,7 @@ test("an invited owner sets up 2FA, signs in and out", async ({ page }, info) =>
 test("production staff can't open owner-only settings", async ({ page }, info) => {
   const email = `production-${info.project.name}@onepac.test`;
   const secret = await enrol(page, email, "Paul Production", "PRODUCTION");
-  await login(page, email, codeAt(secret, Date.now()));
+  await login(page, email, nextCode(secret));
   await expect(page.getByText("Paul Production (Production)")).toBeVisible();
 
   await page.goto("/admin/designs");

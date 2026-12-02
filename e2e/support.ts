@@ -90,6 +90,8 @@ export async function mails(): Promise<{ to: string; subject: string; text: stri
 export type AdminRole = "OWNER" | "PRODUCTION";
 export const STAFF_PASSWORD = "a long staff passphrase 2026";
 export const codeAt = (secret: string, ms: number) => hotp(base32Decode(secret), totpStep(ms));
+/** A code that wasn't used for enrolment yet: the next 30-second step (within the allowed drift). */
+export const nextCode = (secret: string) => codeAt(secret, Date.now() + 30_000);
 
 /** Staff are invited with the real CLI (`pnpm admin:invite`). Returns the one-time token. */
 export async function invite(email: string, name: string, role: AdminRole): Promise<string> {
@@ -119,8 +121,9 @@ export async function enrol(page: Page, email: string, name: string, role: Admin
   await expect(page.getByRole("img", { name: "QR code for your authenticator app" })).toBeVisible();
   const secret = (await page.getByTestId("totp-secret").textContent())!.trim();
   await page.getByLabel(/^Password/).fill(STAFF_PASSWORD);
-  // The previous 30-second code (allowed drift), so the current one is still fresh for sign-in.
-  await page.getByRole("textbox", { name: "Code", exact: true }).fill(codeAt(secret, Date.now() - 30_000));
+  // The current code: it stays valid one step past a 30-second boundary, so a slow submit still works.
+  // Sign-in then uses the next step's code (`nextCode`), which the server's drift allowance accepts.
+  await page.getByRole("textbox", { name: "Code", exact: true }).fill(codeAt(secret, Date.now()));
   await page.getByRole("button", { name: "Finish setup" }).click();
   await expect(page).toHaveURL(/\/admin\/login\?enrolled=1$/);
   await expect(page.getByText("Your account is ready.")).toBeVisible();
@@ -137,6 +140,6 @@ export async function login(page: Page, email: string, code: string) {
 /** A signed-in staff member, ready on the orders board. */
 export async function signedInStaff(page: Page, email: string, name: string, role: AdminRole) {
   const secret = await enrol(page, email, name, role);
-  await login(page, email, codeAt(secret, Date.now()));
+  await login(page, email, nextCode(secret));
   await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
 }
