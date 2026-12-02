@@ -409,6 +409,7 @@ model Order {
 
   checkoutAttempt CheckoutAttempt? @relation(fields: [checkoutAttemptId], references: [id], onDelete: SetNull)
   items           OrderItem[]
+  emails          EmailLog[]
 
   @@index([status, createdAt])
   @@index([email])
@@ -555,4 +556,22 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+/// Emails sent about an order. Unique per (order, kind) so a retried job never sends twice.
+model EmailLog {
+  id         String   @id @default(cuid())
+  orderId    String?
+  /// "order-confirmation", "admin-new-order", "status:SHIPPED", ...
+  kind       String
+  to         String
+  subject    String
+  provider   String
+  providerId String?
+  sentAt     DateTime @default(now())
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, kind])
+  @@index([sentAt])
 }
