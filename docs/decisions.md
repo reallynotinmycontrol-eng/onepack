@@ -148,3 +148,13 @@ What the real data changed:
 - **Rate limits**: 20 sign-in attempts per IP and 8 per email per 15 minutes (in memory; one app process). Logins, failed logins, invites and enrolments go to `AuditLog`.
 - **Route groups**: the shop pages moved into `src/app/(shop)` with the header/footer layout; the admin (`src/app/admin`) has its own chrome and is `noindex`. URLs didn't change.
 - **Not a 404 status for a wrong role**: admin pages stream, so the status is already sent; the server-side check still means no admin content is sent.
+
+## 2026-12-02: Module 7, step 2: orders board and job sheet
+
+- **Board at `/admin`**: columns Paid, In print, Ready for pickup, Shipped, oldest paid first (first in, first printed). Completed, cancelled and refunded orders are a second tab. Search by order number, name or email.
+- **Allowed moves**: Paid → In print → Ready for pickup (pickup) or Shipped (delivery) → Completed. "Back" moves (In print → Paid, Ready → In print) undo a wrong click. Cancel and Refund are **owner only** and need a confirmation tick.
+- **A move only applies if the order is still in the status the staff member saw**, so two people clicking at once can't double-move it. The status, the audit entry and the customer email job are written in one transaction.
+- **Customer emails** go out for Ready for pickup, Shipped (with the tracking number), Cancelled and Refunded, each at most once per order, even after back-and-forth clicks.
+- **"Mark refunded" doesn't move money.** The owner refunds in the Stripe dashboard first; the button says so. Refunding through the Stripe API from the admin can come later.
+- **Order page**: items with previews and SKU, low-DPI flag, print-file status and downloads (the files themselves come in step 3), catalogue artwork download (TODO(onepac) until originals arrive), customer, delivery, history with who did what, emails sent, and a staff-only note.
+- **A4 job sheet** (`/admin/orders/<number>/sheet`): opens without the admin header, prints on one A4 page per order where possible, with a QR code back to the order and Printed / Checked / Packed boxes.

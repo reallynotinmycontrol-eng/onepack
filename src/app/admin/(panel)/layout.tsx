@@ -20,7 +20,7 @@ const NAV = [
 
 export default function AdminPanelLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <Suspense fallback={<p className="text-fg-muted p-8">{t.catalogue.loading}</p>}>
+    <Suspense fallback={<p className="text-fg-muted p-8">{t.admin.loading}</p>}>
       <Panel>{children}</Panel>
     </Suspense>
   );

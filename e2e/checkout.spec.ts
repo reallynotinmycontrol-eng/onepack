@@ -1,50 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
-import Stripe from "stripe";
-
-// Payments run through the fake gateway; the test plays Stripe by posting signed webhooks.
-const SECRET = "whsec_e2e_only_not_a_real_secret";
-const stripe = new Stripe("sk_test_unused", { httpClient: Stripe.createFetchHttpClient() });
-
-function signedEvent(id: string, type: string, session: Record<string, unknown>) {
-  const payload = JSON.stringify({ id, object: "event", type, data: { object: session } });
-  return { payload, signature: stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }) };
-}
-
-async function postWebhook(request: APIRequestContext, payload: string, signature: string) {
-  return request.post("/api/stripe/webhook", {
-    headers: { "stripe-signature": signature, "content-type": "application/json" },
-    data: payload,
-  });
-}
-
-async function cartWithOneTee(page: Page) {
-  await page.goto("/p/t-shirt/lion-heart");
-  await page.getByRole("group", { name: "Size" }).getByText("L", { exact: true }).click();
-  await page.getByRole("button", { name: "Add to cart" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Added to your cart." })).toBeVisible();
-  await page.goto("/cart");
-}
-
-function paidSession(sessionId: string, amount: number) {
-  return {
-    id: sessionId,
-    object: "checkout.session",
-    payment_status: "paid",
-    amount_total: amount,
-    currency: "chf",
-    payment_intent: `pi_${sessionId}`,
-    customer_details: { email: "anna@example.com", name: "Anna Muster", phone: null },
-    collected_information: {
-      shipping_details: {
-        name: "Anna Muster",
-        address: { line1: "Langstrasse 1", line2: null, postal_code: "8004", city: "Zürich", country: "CH" },
-      },
-    },
-  };
-}
+import { expect, test } from "@playwright/test";
+import { cartWithOneTee, mails, paidSession, postWebhook, signedEvent, stripe } from "./support";
 
 test("terms must be accepted before paying", async ({ page }) => {
   await cartWithOneTee(page);
@@ -88,19 +44,13 @@ test("paying creates the order only when the signed webhook arrives", async ({ p
 
   // The confirmation email (UWG: instant) and the staff alert arrive via the job queue.
   const orderNumber = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Order ", "");
-  const mailbox = path.resolve(".data/e2e-mail");
   await expect
     .poll(
-      async () => {
-        const files = await readdir(mailbox).catch(() => [] as string[]);
-        const mails = await Promise.all(
-          files.map(async (f) => JSON.parse(await readFile(path.join(mailbox, f), "utf8"))),
-        );
-        return mails
+      async () =>
+        (await mails())
           .filter((m) => m.subject.includes(orderNumber))
           .map((m) => m.to)
-          .sort();
-      },
+          .sort(),
       { timeout: 15_000 },
     )
     .toEqual(["anna@example.com", "shop@onepac.test"]);

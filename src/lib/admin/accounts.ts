@@ -25,7 +25,7 @@ export class AccountError extends Error {
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export async function audit(
-  db: Db,
+  db: Pick<Db, "auditLog">,
   actorId: string | null,
   action: string,
   entityType: string,
