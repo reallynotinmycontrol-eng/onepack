@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getMailer } from "@/lib/mail/mailer";
 import { handlePrintJob } from "@/lib/print/job";
 import { getStorage } from "@/lib/storage";
+import { runCleanup } from "./cleanup";
 import { handleEmailJob } from "./email";
 import { getBoss, QUEUES, stopBoss } from "./queue";
 
@@ -27,6 +28,12 @@ export async function startWorkers(): Promise<void> {
       await handlePrintJob(db, printDeps(), job.data);
     },
   );
+  // Nightly cleanup of abandoned carts, designs and uploads (03:17 Zürich time).
+  await boss.schedule(QUEUES.cleanup, "17 3 * * *", {}, { tz: "Europe/Zurich" });
+  await boss.work(QUEUES.cleanup, { batchSize: 1 }, async () => {
+    const r = await runCleanup(db, getStorage(), { publicBase: process.env.R2_PUBLIC_URL });
+    console.log("[cleanup]", JSON.stringify(r));
+  });
   const shutdown = () => void stopBoss();
   process.once("SIGTERM", shutdown);
   process.once("SIGINT", shutdown);

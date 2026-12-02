@@ -1,8 +1,14 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, open, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
@@ -24,6 +30,8 @@ export interface ObjectStorage {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** The whole object (print jobs only; never in a web request for large files). */
   get(key: string): Promise<Uint8Array>;
+  /** Remove an object; missing objects are fine (cleanup job). */
+  delete(key: string): Promise<void>;
   publicUrl(key: string): string;
 }
 
@@ -92,6 +100,11 @@ class R2Storage implements ObjectStorage {
     assertKey(key);
     const r = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     return new Uint8Array(await r.Body!.transformToByteArray());
+  }
+
+  async delete(key: string) {
+    assertKey(key);
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }
 
   publicUrl(key: string) {
@@ -166,6 +179,10 @@ class LocalStorage implements ObjectStorage {
 
   async get(key: string) {
     return new Uint8Array(await readFile(this.file(key)));
+  }
+
+  async delete(key: string) {
+    await rm(this.file(key), { force: true });
   }
 
   publicUrl(key: string) {

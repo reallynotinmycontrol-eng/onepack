@@ -10,6 +10,7 @@ type IDatabase = NonNullable<NonNullable<Parameters<PgBoss["send"]>[2]>["db"]>;
 export const QUEUES = {
   email: "email",
   print: "print-file",
+  cleanup: "cleanup",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -19,6 +20,7 @@ const QUEUE_OPTIONS: Record<QueueName, object> = {
   email: { retryLimit: 5, retryDelay: 30, retryBackoff: true, retentionSeconds: 7 * 86_400 },
   // A render that fails twice is shown in the admin (with a Retry button) instead of retrying for hours.
   "print-file": { retryLimit: 2, retryDelay: 60, retryBackoff: true, retentionSeconds: 7 * 86_400 },
+  cleanup: { retryLimit: 1, retryDelay: 600, retentionSeconds: 7 * 86_400 },
 };
 
 let started: Promise<PgBoss> | undefined;
