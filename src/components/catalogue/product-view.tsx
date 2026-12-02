@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
-import { addListingToCart, type CartActionState } from "@/app/cart/actions";
+import { addListingToCart, type CartActionState } from "@/lib/cart/actions";
 import { Button } from "@/components/ui/button";
 import { ColourSwatches } from "@/components/ui/colour-swatches";
 import { Price } from "@/components/ui/price";

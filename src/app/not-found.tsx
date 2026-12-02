@@ -1,15 +1,11 @@
-import { ButtonLink } from "@/components/ui/button";
-import { Container } from "@/components/ui/container";
-import { t } from "@/content/strings";
+import ShopLayout from "./(shop)/layout";
+import ShopNotFound from "./(shop)/not-found";
 
+/** Unknown URLs (outside any route) get the shop's not-found page with the usual header and footer. */
 export default function NotFound() {
   return (
-    <Container className="py-24">
-      <h1 className="text-4xl">{t.catalogue.notFoundTitle}</h1>
-      <p className="text-fg-muted mt-3">{t.catalogue.notFoundBody}</p>
-      <ButtonLink href="/shop" className="mt-8">
-        {t.catalogue.backToShop}
-      </ButtonLink>
-    </Container>
+    <ShopLayout params={Promise.resolve({})}>
+      <ShopNotFound />
+    </ShopLayout>
   );
 }

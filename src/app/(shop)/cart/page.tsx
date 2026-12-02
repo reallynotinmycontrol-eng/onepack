@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { removeItem, setDelivery, updateQuantity } from "./actions";
+import { removeItem, setDelivery, updateQuantity } from "@/lib/cart/actions";
 import { Breadcrumbs } from "@/components/catalogue/breadcrumbs";
 import { CatalogueImg } from "@/components/catalogue/catalogue-img";
 import { AutoSubmitRadio, AutoSubmitSelect } from "@/components/cart/auto-submit";

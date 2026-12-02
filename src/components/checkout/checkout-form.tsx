@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { startCheckout, type CheckoutState } from "@/app/cart/checkout-action";
+import { startCheckout, type CheckoutState } from "@/lib/cart/checkout-action";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/field";
 import { t } from "@/content/strings";
