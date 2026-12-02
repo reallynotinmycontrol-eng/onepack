@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
+import { Suspense } from "react";
+import { CartCount, CartLink } from "./cart-link";
 import { MobileNav } from "./mobile-nav";
 import { mainNav } from "./nav-links";
 
@@ -29,24 +31,9 @@ export function SiteHeader() {
         </nav>
 
         <div className="flex items-center gap-1">
-          {/* TODO(cart module): show the item count. */}
-          <Link
-            href="/cart"
-            className="text-primary hover:bg-primary-soft inline-flex size-11 items-center justify-center rounded-full"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="size-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M6 7h12l-1 13H7L6 7z" strokeLinejoin="round" />
-              <path d="M9 7a3 3 0 016 0" />
-            </svg>
-            <span className="sr-only">{t.nav.cart}</span>
-          </Link>
+          <Suspense fallback={<CartLink count={0} />}>
+            <CartCount />
+          </Suspense>
           <MobileNav />
         </div>
       </Container>
