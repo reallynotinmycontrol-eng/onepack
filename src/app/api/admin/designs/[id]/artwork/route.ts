@@ -34,14 +34,19 @@ export async function PUT(request: Request, { params }: Ctx) {
   const storage = getStorage();
   const head = await storage.head(key);
   if (!head) return apiError(400, "NOT_UPLOADED", "The file didn't arrive. Please try again.");
-  if (head.size > MAX_ARTWORK_BYTES) return apiError(400, "TOO_LARGE", "Artwork files can be at most 50 MB.");
+  // A rejected file is deleted again, so nothing unchecked stays in storage.
+  const reject = async (code: string, message: string) => {
+    await storage.delete(key).catch(() => undefined);
+    return apiError(400, code, message);
+  };
+  if (head.size > MAX_ARTWORK_BYTES) return reject("TOO_LARGE", "Artwork files can be at most 50 MB.");
   const start = await storage.readStart(key, HEADER_BYTES);
   const type = sniffType(start);
   const ext = key.split(".").pop();
   const expected = { png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml" }[ext ?? ""];
-  if (!type || type !== expected) return apiError(400, "BAD_TYPE", "That file isn't a PNG, JPG or SVG.");
+  if (!type || type !== expected) return reject("BAD_TYPE", "That file isn't a PNG, JPG or SVG.");
   if (type === "image/svg+xml" && !svgIsSafe(Buffer.from(await storage.get(key)).toString("utf8"))) {
-    return apiError(400, "UNSAFE_SVG", "That SVG contains scripts or external links.");
+    return reject("UNSAFE_SVG", "That SVG contains scripts or external links.");
   }
   const info = readImageInfo(start);
   await setDesignArtwork(db, id, storage.publicUrl(key), admin.id);

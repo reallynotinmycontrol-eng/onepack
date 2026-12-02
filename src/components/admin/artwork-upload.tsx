@@ -21,7 +21,7 @@ export function ArtworkUpload({ designId }: { designId: string }) {
         body: JSON.stringify({ contentType: file.type, size: file.size }),
       });
       const s = await start.json();
-      if (!start.ok) throw new Error(s.message ?? copy.uploadFailed);
+      if (!start.ok) throw new Error(s.error?.message ?? copy.uploadFailed);
       const put = await fetch(s.url, { method: "PUT", headers: s.headers, body: file });
       if (!put.ok) throw new Error(copy.uploadFailed);
       const done = await fetch(base, {
@@ -30,7 +30,7 @@ export function ArtworkUpload({ designId }: { designId: string }) {
         body: JSON.stringify({ key: s.key }),
       });
       const d = await done.json();
-      if (!done.ok) throw new Error(d.message ?? copy.uploadFailed);
+      if (!done.ok) throw new Error(d.error?.message ?? copy.uploadFailed);
       setStatus({ text: copy.uploaded(d.width, d.height) });
       router.refresh();
     } catch (err) {
