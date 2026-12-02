@@ -281,13 +281,18 @@ model CustomisationSide {
 
 /// Guest cart, identified by an httpOnly cookie holding the id.
 model Cart {
-  id        String   @id @default(cuid())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  expiresAt DateTime
+  id             String   @id @default(cuid())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  expiresAt      DateTime
+  /// Delivery country (ISO 3166-1 alpha-2) chosen on the cart page; drives the shipping options.
+  country        String   @default("CH")
+  /// Chosen shipping rate; shown with its price before payment (UWG).
+  shippingRateId String?
 
-  items     CartItem[]
-  checkouts CheckoutAttempt[]
+  items        CartItem[]
+  checkouts    CheckoutAttempt[]
+  shippingRate ShippingRate?     @relation(fields: [shippingRateId], references: [id], onDelete: SetNull)
 
   @@index([expiresAt])
 }
@@ -465,7 +470,8 @@ model ShippingRate {
   active         Boolean          @default(true)
   sortOrder      Int              @default(0)
 
-  zone ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  zone  ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  carts Cart[]
 
   @@unique([zoneId, name])
 }
