@@ -369,8 +369,10 @@ enum FulfilmentMethod {
 
 model Order {
   id                    String      @id @default(cuid())
-  /// Public order number, e.g. OP-2026-00042. Used in /order/[number].
+  /// Public order number, e.g. OP-2026-00042, from the order_number_seq sequence. Used in /order/[number].
   number                String      @unique
+  /// Secret needed to view the order page (/order/[number]?key=…), so numbers can't be guessed.
+  viewToken             String      @unique
   status                OrderStatus @default(PAID)
   checkoutAttemptId     String?     @unique
   stripePaymentIntentId String?     @unique
