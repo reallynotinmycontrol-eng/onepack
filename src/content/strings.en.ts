@@ -210,6 +210,33 @@ export const en = {
     yourDesign: "Your design",
     keepLink: "Keep this page's link to check your order later.",
   },
+  emails: {
+    viewOrder: "View your order",
+    lowDpi: "You accepted a lower print resolution for one of your images; it may look slightly soft.",
+    confirmation: {
+      subject: (n: string) => `Your ONE·PAC order ${n}`,
+      preview: (n: string) => `Thanks for your order ${n}.`,
+      heading: (first: string) => (first ? `Thank you, ${first}!` : "Thank you!"),
+      number: (n: string) => `Order number: ${n}`,
+    },
+    status: {
+      READY_FOR_PICKUP: {
+        subject: (n: string) => `Order ${n} is ready for pickup`,
+        heading: "Ready for pickup",
+      },
+      SHIPPED: { subject: (n: string) => `Order ${n} is on its way`, heading: "On its way" },
+      CANCELLED: { subject: (n: string) => `Order ${n} was cancelled`, heading: "Order cancelled" },
+      REFUNDED: { subject: (n: string) => `Order ${n} was refunded`, heading: "Refund issued" },
+    },
+    cancelledIntro: "Your order was cancelled. If you were charged, the refund is on its way.",
+    refundedIntro: "We've refunded your order. Depending on your bank it can take a few days to appear.",
+    admin: {
+      subject: (n: string, total: string) => `New order ${n} (${total})`,
+      pickup: "Pickup in Zürich",
+      lowDpi: "Contains a low-resolution image the customer accepted.",
+      open: "Open in admin",
+    },
+  },
   homeSections: {
     newest: "New designs",
     themes: "Shop by theme",
