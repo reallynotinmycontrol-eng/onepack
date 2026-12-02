@@ -49,7 +49,18 @@ export type WebhookResult =
     }
   | { status: "order_created"; orderId: string; number: string };
 
-export async function handleStripeEvent(db: PrismaClient, rawEvent: unknown): Promise<WebhookResult> {
+type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+export interface WebhookHooks {
+  /** Runs inside the order's transaction: queue jobs here so they exist exactly when the order does. */
+  onOrderCreated?: (tx: Tx, order: { id: string; number: string }) => Promise<void>;
+}
+
+export async function handleStripeEvent(
+  db: PrismaClient,
+  rawEvent: unknown,
+  hooks: WebhookHooks = {},
+): Promise<WebhookResult> {
   const event = eventSchema.parse(rawEvent);
   const relevant = [
     "checkout.session.completed",
@@ -150,6 +161,7 @@ export async function handleStripeEvent(db: PrismaClient, rawEvent: unknown): Pr
       select: { id: true, number: true },
     });
 
+    await hooks.onOrderCreated?.(tx, order);
     await tx.checkoutAttempt.update({ where: { id: attempt.id }, data: { status: "COMPLETED" } });
     // Empty the cart of what was bought (items added after checkout started stay).
     if (attempt.cartId) {

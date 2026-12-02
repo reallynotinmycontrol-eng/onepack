@@ -2,6 +2,8 @@ import { apiError } from "@/lib/api";
 import { getStripeForWebhooks } from "@/lib/checkout/gateway";
 import { handleStripeEvent } from "@/lib/checkout/webhook";
 import { db } from "@/lib/db";
+import { enqueueOrderEmails } from "@/lib/jobs/enqueue";
+import { getBoss } from "@/lib/jobs/queue";
 
 /**
  * Stripe webhook: the only way an order is created (CLAUDE.md rule 5.2).
@@ -25,7 +27,10 @@ export async function POST(request: Request) {
   }
 
   // Errors here return 500 so Stripe retries; the event id makes retries safe.
-  const result = await handleStripeEvent(db, event);
-  // TODO(module 6, emails): enqueue the confirmation email when result.status === "order_created".
+  // The confirmation email is queued inside the order's transaction (UWG: instant confirmation).
+  const boss = await getBoss();
+  const result = await handleStripeEvent(db, event, {
+    onOrderCreated: (tx, order) => enqueueOrderEmails(boss, order.id, tx),
+  });
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }
