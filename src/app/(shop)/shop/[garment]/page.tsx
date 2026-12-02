@@ -8,17 +8,20 @@ import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 import { getGarment, getGarmentCards, getGarments } from "@/lib/catalogue";
 import { paginate, parseListingQuery } from "@/lib/catalogue/params";
+import { pagedCanonical } from "@/lib/seo";
 
 type Props = PageProps<"/shop/[garment]">;
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { garment: slug } = await params;
   const garment = await getGarment(slug);
   if (!garment) return { title: t.catalogue.notFoundTitle, robots: { index: false } };
   return {
     title: garment.name,
     description: t.catalogue.garmentIntro(garment.name),
-    alternates: { canonical: `/shop/${garment.slug}` },
+    alternates: {
+      canonical: pagedCanonical(`/shop/${garment.slug}`, parseListingQuery(await searchParams).page),
+    },
   };
 }
 

@@ -8,10 +8,11 @@ import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 import { getDesignCards, getTheme } from "@/lib/catalogue";
 import { paginate, parseListingQuery } from "@/lib/catalogue/params";
+import { pagedCanonical } from "@/lib/seo";
 
 type Props = PageProps<"/themes/[theme]">;
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { theme: slug } = await params;
   const theme = await getTheme(slug);
   if (!theme) return { title: t.catalogue.notFoundTitle, robots: { index: false } };
@@ -19,7 +20,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${theme.name} designs`,
     description:
       theme.description ?? `${theme.name} designs on T-shirts, hoodies and more. Printed in Zürich.`,
-    alternates: { canonical: `/themes/${theme.slug}` },
+    alternates: {
+      canonical: pagedCanonical(`/themes/${theme.slug}`, parseListingQuery(await searchParams).page),
+    },
   };
 }
 

@@ -7,12 +7,16 @@ import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 import { getDesignCards, getGarments, getThemes } from "@/lib/catalogue";
 import { paginate, parseListingQuery } from "@/lib/catalogue/params";
+import { pagedCanonical } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: t.catalogue.shopTitle,
-  description: t.catalogue.shopIntro,
-  alternates: { canonical: "/shop" },
-};
+export async function generateMetadata({ searchParams }: PageProps<"/shop">): Promise<Metadata> {
+  const { page } = parseListingQuery(await searchParams);
+  return {
+    title: t.catalogue.shopTitle,
+    description: t.catalogue.shopIntro,
+    alternates: { canonical: pagedCanonical("/shop", page) },
+  };
+}
 
 export default function ShopPage({ searchParams }: PageProps<"/shop">) {
   return (

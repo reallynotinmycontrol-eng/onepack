@@ -89,3 +89,9 @@ export async function getVatInfo(): Promise<{ registered: boolean; number: strin
   };
   return { registered: read("vat.registered"), number: read("vat.number") };
 }
+
+export async function getSitemapListings() {
+  "use cache";
+  tagged();
+  return q.listSitemapListings(db);
+}

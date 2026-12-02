@@ -1,15 +1,21 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProductGrid, ProductGridSkeleton } from "@/components/catalogue/product-grid";
+import { JsonLd } from "@/components/seo/json-ld";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 import { getDesignCards, getThemes } from "@/lib/catalogue";
+import { storeJsonLd, websiteJsonLd } from "@/lib/seo";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (
     <>
+      <JsonLd data={[storeJsonLd(), websiteJsonLd()]} />
       <Container className="py-16 sm:py-24">
         <div className="max-w-2xl">
           <h1 className="text-5xl leading-tight sm:text-6xl">{t.home.heroTitle}</h1>

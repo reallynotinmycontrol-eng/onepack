@@ -4,10 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/catalogue/breadcrumbs";
 import { ProductView } from "@/components/catalogue/product-view";
+import { JsonLd } from "@/components/seo/json-ld";
 import { Container } from "@/components/ui/container";
 import { t } from "@/content/strings";
 import { getListing, getShippingFrom } from "@/lib/catalogue";
 import { formatChf } from "@/lib/money";
+import { productJsonLd } from "@/lib/seo";
 
 type Props = PageProps<"/p/[garment]/[design]">;
 
@@ -47,6 +49,7 @@ async function Product({ params }: Pick<Props, "params">) {
 
   return (
     <>
+      <JsonLd data={productJsonLd(listing)} />
       <Breadcrumbs
         items={[
           { href: "/", label: t.catalogue.home },

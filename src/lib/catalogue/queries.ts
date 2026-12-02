@@ -421,3 +421,37 @@ export async function listShippingRates(db: Db): Promise<ShippingTable[]> {
       })),
     }));
 }
+
+// ── Sitemap ──────────────────────────────────────────────────────────────────
+
+export interface SitemapListing {
+  href: string;
+  lastModified: string;
+  image: string | null;
+}
+
+/** Every product page the shop shows, with the newest change to the listing or its design. */
+export async function listSitemapListings(db: Db): Promise<SitemapListing[]> {
+  const rows = await db.listing.findMany({
+    where: visibleListing,
+    orderBy: [{ garment: { sortOrder: "asc" } }, { design: { slug: "asc" } }],
+    select: {
+      updatedAt: true,
+      garment: { select: { slug: true } },
+      design: { select: { slug: true, title: true, updatedAt: true, previewUrl: true } },
+      images: { orderBy: { sortOrder: "asc" }, take: 1, select: { r2Key: true, sourceUrl: true } },
+    },
+  });
+  return rows.map((r) => {
+    const first = r.images[0];
+    const image =
+      (first && catalogueImage({ r2Key: first.r2Key }, r.design.title)?.src) ??
+      (r.design.previewUrl ? catalogueImage({ url: r.design.previewUrl }, r.design.title)?.src : null) ??
+      null;
+    return {
+      href: listingHref(r.garment.slug, r.design.slug),
+      lastModified: new Date(Math.max(r.updatedAt.getTime(), r.design.updatedAt.getTime())).toISOString(),
+      image,
+    };
+  });
+}
