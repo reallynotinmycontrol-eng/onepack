@@ -5,6 +5,7 @@
  * Every change writes an AuditLog entry.
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { MAX_REDIRECT_HOPS, resolveChain } from "@/lib/redirects/resolve";
 import { normalisePath } from "@/lib/paths";
 import { parseSetting, settingDefaults, type SettingKey } from "@/lib/settings";
 import { audit } from "./accounts";
@@ -350,32 +351,17 @@ export async function listRedirects(
   return { rows, total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
-export const MAX_REDIRECT_HOPS = 5;
+export { MAX_REDIRECT_HOPS };
 
-/**
- * Where a path finally leads, following chains (A → B → C) up to MAX_REDIRECT_HOPS,
- * so visitors get one hop even when redirects were added at different times.
- */
+/** Where a path finally leads (chains followed, loops give null): the same rule the proxy serves. */
 export async function resolveRedirect(
   db: Pick<Db, "redirect">,
   path: string,
 ): Promise<{ toPath: string; statusCode: number } | null> {
-  let current = normalisePath(path);
-  let first: { statusCode: number } | null = null;
-  const seen = new Set([current]);
-  for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
-    const r = await db.redirect.findUnique({
-      where: { fromPath: current },
-      select: { toPath: true, statusCode: true },
-    });
-    if (!r) break;
-    first ??= r;
-    if (/^https:\/\//.test(r.toPath)) return { toPath: r.toPath, statusCode: first.statusCode };
-    if (seen.has(r.toPath)) return null; // a loop: serve the page (or its 404) instead
-    seen.add(r.toPath);
-    current = r.toPath;
-  }
-  return first ? { toPath: current, statusCode: first.statusCode } : null;
+  return resolveChain(
+    (fromPath) => db.redirect.findUnique({ where: { fromPath }, select: { toPath: true, statusCode: true } }),
+    path,
+  );
 }
 
 export async function saveRedirect(

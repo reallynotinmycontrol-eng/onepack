@@ -41,6 +41,8 @@ export default defineConfig({
       MAIL_DIR: path.resolve(".data/e2e-mail"),
       ADMIN_ALERT_EMAIL: "shop@onepac.test",
       // Staff sign-in (session cookies + 2FA secrets at rest). Test-only value.
+      // The proxy reloads redirects at once (production: once a minute) and writes misses quickly.
+      REDIRECTS_TTL_MS: "0",
       AUTH_SECRET: "e2e-only-auth-secret-never-use-in-production",
     },
     timeout: 60_000,

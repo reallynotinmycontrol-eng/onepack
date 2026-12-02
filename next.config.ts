@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (see Dockerfile).
   output: "standalone",
   poweredByHeader: false,
+  // src/proxy.ts removes trailing slashes itself, so old WooCommerce links (/product/x/)
+  // reach their new page in one redirect instead of two.
+  skipTrailingSlashRedirect: true,
   // Native renderer for print files: loaded from node_modules at runtime, not bundled.
   serverExternalPackages: ["@resvg/resvg-js", "sharp"],
   images: {
