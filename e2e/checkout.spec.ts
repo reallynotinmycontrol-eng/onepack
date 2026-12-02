@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import Stripe from "stripe";
 
 // Payments run through the fake gateway; the test plays Stripe by posting signed webhooks.
@@ -83,6 +85,25 @@ test("paying creates the order only when the signed webhook arrives", async ({ p
   await expect(page.getByRole("region", { name: "Delivery" }).locator("address")).toContainText(
     "Langstrasse 1",
   );
+
+  // The confirmation email (UWG: instant) and the staff alert arrive via the job queue.
+  const orderNumber = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Order ", "");
+  const mailbox = path.resolve(".data/e2e-mail");
+  await expect
+    .poll(
+      async () => {
+        const files = await readdir(mailbox).catch(() => [] as string[]);
+        const mails = await Promise.all(
+          files.map(async (f) => JSON.parse(await readFile(path.join(mailbox, f), "utf8"))),
+        );
+        return mails
+          .filter((m) => m.subject.includes(orderNumber))
+          .map((m) => m.to)
+          .sort();
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual(["anna@example.com", "shop@onepac.test"]);
 
   const axe = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])

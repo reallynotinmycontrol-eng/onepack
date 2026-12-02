@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
@@ -31,9 +32,14 @@ export default defineConfig({
     env: {
       ENABLE_STYLEGUIDE: "true",
       STORAGE_DRIVER: "local",
-      LOCAL_STORAGE_DIR: ".data/e2e-storage",
+      LOCAL_STORAGE_DIR: path.resolve(".data/e2e-storage"),
       PAYMENTS_DRIVER: "fake",
       STRIPE_WEBHOOK_SECRET: "whsec_e2e_only_not_a_real_secret",
+      // Emails go to a folder the tests read (the job worker runs inside the app).
+      // Absolute paths: the standalone server changes its working directory to .next/standalone.
+      MAIL_DRIVER: "file",
+      MAIL_DIR: path.resolve(".data/e2e-mail"),
+      ADMIN_ALERT_EMAIL: "shop@onepac.test",
     },
     timeout: 60_000,
   },
