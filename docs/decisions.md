@@ -203,3 +203,7 @@ What the real data changed:
 - **`pnpm launch:check`** lists what blocks launch: env (live Stripe keys in production, test keys on staging), draft legal texts and `TODO(onepac)` in content, an owner with 2FA, VAT and shipping settings, listings without images or artwork, sample designs, recent failed jobs, and with `--online` the Stripe account and webhook, the Resend domain and `/api/health`. It exits 1 while anything blocks.
 - **`deploy/verify-backup.sh`** proves a backup restores: newest file younger than 36 hours, decrypts with the off-server key, restores into a throwaway Postgres, and checks the core tables hold data. Run monthly and before launch. Its Docker path is first exercised on the server; the restore and checks were tested here against a scratch database.
 - **The launch runbook is `docs/launch.md`.** It covers the staging review, final migration, production config, DNS cutover, refunded live test orders, monitoring, rollback (the old WordPress host stays reachable by DNS for a week) and the backup test.
+
+## 2026-12-03: Approved by the client: print SVG and sharp in the print job
+
+- The two module 7 changes to CLAUDE.md are approved: the print SVG is built on the server from the sanitised Fabric JSON (section 6), and sharp may run in the print job to convert WebP uploads to PNG (section 2). CLAUDE.md now says so. Neither changes behaviour; the code has worked this way since module 7.

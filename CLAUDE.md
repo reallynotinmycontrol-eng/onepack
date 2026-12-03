@@ -29,7 +29,7 @@ Full architecture plan (source of truth): `docs/architecture.md`. It's exported 
 | Payments | Stripe Checkout (hosted) + webhooks. Methods: card, TWINT, PayPal, Apple Pay, Google Pay |
 | Email | Resend + React Email |
 | Auth | Auth.js. **Admin only** in v1; customers check out as guests |
-| Images | `sharp`, used **only** in the import script and the upload job, never per request |
+| Images | `sharp`, used **only** in background work (the import script, the upload job and the print job, which converts WebP uploads to PNG), never per request |
 | Monitoring | Sentry, plus Plausible (cookie-less analytics) |
 | Tests | Vitest (unit), Playwright (checkout and studio flows) |
 | Package manager | pnpm |
@@ -91,7 +91,7 @@ Current prices: T-shirt CHF 49.99, cap CHF 35.00. The second print side is a sur
   - 250 or more: good.
   - 150–249: warning.
   - Under 150: the customer must tick "I accept a blurry print", and the order is flagged in admin.
-- Print file: per used side, a **3543 × 4724 px transparent PNG** (30 × 40 cm at 300 DPI), rendered from the editor's SVG export by resvg in the job queue after payment.
+- Print file: per used side, a **3543 × 4724 px transparent PNG** (30 × 40 cm at 300 DPI), rendered by resvg in the job queue after payment, from an SVG the server builds from the saved, sanitised Fabric JSON (never an SVG sent by the browser).
 - 3D snapshots (front and back) are captured in the browser on add-to-cart and stored with the customisation.
 - v1: **T-shirt only**. Other garments come later; keep the code garment-agnostic.
 - Earlier single-file prototype: `prototypes/onepac-3d-studio.html` (if present). It used three.js r147 and a procedural shirt; reuse its UX, not its code.
