@@ -36,7 +36,7 @@ jobs:
         run: |
           [[ "$TARGET" =~ ^(staging|production)$ ]] || { echo "bad target"; exit 1; }
           [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "tag must be a full 40-char commit SHA"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag }}
       - name: Configure SSH
