@@ -9,7 +9,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { normalisePath } from "@/lib/paths";
-import { resolveChain, type RedirectRule } from "./resolve";
+import { avoidHiddenTarget, resolveChain, type RedirectRule } from "./resolve";
 
 export type Query = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
 
@@ -34,6 +34,8 @@ export function createRedirectStore(opts: StoreOptions) {
   const maxBuffered = opts.maxBuffered ?? 1_000;
 
   let table: Map<string, RedirectRule> | null = null;
+  /** Product pages that exist but aren't shown, with where to send visitors instead. */
+  let unavailable = new Map<string, string>();
   let loadedAt = 0;
   let loading: Promise<void> | null = null;
   let lastFlush = now();
@@ -46,6 +48,15 @@ export function createRedirectStore(opts: StoreOptions) {
     table = new Map(
       rows.map((r) => [String(r.fromPath), { toPath: String(r.toPath), statusCode: Number(r.statusCode) }]),
     );
+    // Same rule as the catalogue's `visibleListing`: listing, design and garment all on,
+    // and the design not hidden for licensing.
+    const hidden = await opts.query(
+      `SELECT '/p/' || g.slug || '/' || d.slug AS path,
+              CASE WHEN g.active THEN '/shop/' || g.slug ELSE '/shop' END AS fallback
+       FROM "Listing" l JOIN "Design" d ON d.id = l."designId" JOIN "Garment" g ON g.id = l."garmentId"
+       WHERE NOT (l.active AND d.active AND g.active AND NOT d."hiddenForLicensing")`,
+    );
+    unavailable = new Map(hidden.rows.map((r) => [String(r.path), String(r.fallback)]));
     loadedAt = now();
   }
 
@@ -104,7 +115,7 @@ export function createRedirectStore(opts: StoreOptions) {
     async resolve(path: string): Promise<RedirectRule | null> {
       const t = await current();
       if (!t || t.size === 0) return null;
-      return resolveChain((p) => t.get(p), path);
+      return avoidHiddenTarget(await resolveChain((p) => t.get(p), path), unavailable);
     },
 
     recordHit(path: string) {

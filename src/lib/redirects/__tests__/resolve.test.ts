@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { carriedQuery, isAppRoute, isNoise, resolveChain, type RedirectRule } from "../resolve";
+import {
+  avoidHiddenTarget,
+  carriedQuery,
+  isAppRoute,
+  isNoise,
+  resolveChain,
+  type RedirectRule,
+} from "../resolve";
 import { createRedirectStore, type Query } from "../store";
 
 const table = (rules: Record<string, RedirectRule>) => (p: string) => rules[p];
@@ -26,6 +33,21 @@ describe("redirect chains", () => {
     const rules: Record<string, RedirectRule> = {};
     for (let i = 0; i < 8; i++) rules[`/r${i}`] = { toPath: `/r${i + 1}`, statusCode: 301 };
     expect(await resolveChain(table(rules), "/r0")).toEqual({ toPath: "/r5", statusCode: 301 });
+  });
+});
+
+describe("redirects to hidden products", () => {
+  const hidden = new Map([["/p/cap/batman", "/shop/cap"]]);
+  it("replaces a hidden target with its fallback, as a 302", () => {
+    expect(avoidHiddenTarget({ toPath: "/p/cap/batman", statusCode: 301 }, hidden)).toEqual({
+      toPath: "/shop/cap",
+      statusCode: 302,
+    });
+  });
+  it("leaves other targets and no-match alone", () => {
+    const rule = { toPath: "/p/cap/lion", statusCode: 301 };
+    expect(avoidHiddenTarget(rule, hidden)).toBe(rule);
+    expect(avoidHiddenTarget(null, hidden)).toBeNull();
   });
 });
 
@@ -78,8 +100,14 @@ describe("the proxy's redirect store", () => {
       calls.push({ sql, params });
       if (sql.startsWith(`SELECT "fromPath"`)) {
         loads++;
-        return { rows: [{ fromPath: "/product/lion", toPath: "/p/t-shirt/lion-heart", statusCode: 301 }] };
+        return {
+          rows: [
+            { fromPath: "/product/lion", toPath: "/p/t-shirt/lion-heart", statusCode: 301 },
+            { fromPath: "/product/batman-cap", toPath: "/p/cap/batman", statusCode: 301 },
+          ],
+        };
       }
+      if (sql.startsWith(`SELECT '/p/'`)) return { rows: [{ path: "/p/cap/batman", fallback: "/shop/cap" }] };
       if (sql.includes("count(*)")) return { rows: [{ n: 0 }] };
       return { rows: [] };
     };
@@ -112,6 +140,15 @@ describe("the proxy's redirect store", () => {
     await store.resolve("/x"); // stale: reload in the background, still answers
     await new Promise((r) => setTimeout(r, 0));
     expect(db.loads()).toBe(2);
+  });
+
+  it("sends old links to hidden products to the garment's shop page, temporarily", async () => {
+    const store = createRedirectStore({ query: fakeDb().query });
+    expect(await store.resolve("/product/batman-cap")).toEqual({ toPath: "/shop/cap", statusCode: 302 });
+    expect(await store.resolve("/product/lion")).toEqual({
+      toPath: "/p/t-shirt/lion-heart",
+      statusCode: 301,
+    });
   });
 
   it("keeps working without a database", async () => {

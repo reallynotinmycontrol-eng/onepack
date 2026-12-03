@@ -207,3 +207,15 @@ What the real data changed:
 ## 2026-12-03: Approved by the client: print SVG and sharp in the print job
 
 - The two module 7 changes to CLAUDE.md are approved: the print SVG is built on the server from the sanitised Fabric JSON (section 6), and sharp may run in the print job to convert WebP uploads to PNG (section 2). CLAUDE.md now says so. Neither changes behaviour; the code has worked this way since module 7.
+
+## 2026-12-03: Module 4 verified on the real catalogue
+
+- **Every migrated listing was checked** against a local copy of the live shop (snapshot 2026-12-01, images copied to local storage). A crawl of all 2,062 sitemap URLs found:
+  - all 2,031 visible listings show the right CHF price;
+  - 2,024 have an image, and all 2,024 images load;
+  - 0 broken internal links.
+
+  The 7 listings without an image are the seed's sample designs (Lion Heart, Savanna Sunset, Wild Fox, Zürich Skyline). They are removed before launch, and the launch check blocks until they are.
+
+- **Prices are the live shop's** (Sleeveless corrected to CHF 39.99). They stay provisional until OnePac confirms per-garment prices; the migration report flags any garment whose price differs from the old shop's.
+- **Old links to hidden products go to the garment's shop page.** All 5,355 old URLs were followed. 264 targets were designs hidden for licensing (NBA teams, Batman, Harley-Davidson and so on), which showed "not found". The proxy now sends those to `/shop/<garment>` with a temporary 302 (or `/shop` if the garment is off). The 302 means that if OnePac confirms a licence and the design is shown again, the original redirect works again without a re-import, and search engines haven't dropped it. After the fix, every old URL lands on a real page.

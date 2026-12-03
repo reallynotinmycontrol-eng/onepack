@@ -37,6 +37,20 @@ export async function resolveChain(lookup: Lookup, path: string): Promise<Redire
 }
 
 /**
+ * A redirect that ends on a product page nobody can see (a design hidden for licensing,
+ * or switched off) goes to the fallback instead, with a temporary 302: if the design is
+ * shown again, the original redirect works again and search engines haven't dropped it.
+ * `unavailable` maps hidden product paths to their fallback (the garment's shop page).
+ */
+export function avoidHiddenTarget(
+  rule: RedirectRule | null,
+  unavailable: ReadonlyMap<string, string>,
+): RedirectRule | null {
+  const fallback = rule && unavailable.get(rule.toPath);
+  return fallback ? { toPath: fallback, statusCode: 302 } : rule;
+}
+
+/**
  * Paths the new shop serves itself. The proxy lets these through without a lookup;
  * everything else is checked against the redirect table.
  */
