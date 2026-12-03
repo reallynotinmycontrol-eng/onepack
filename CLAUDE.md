@@ -170,7 +170,7 @@ We build one module at a time, with no day-based schedule. A module is done when
 | 6 | **Cart & checkout** (code ✅; a real Stripe test payment needs the Stripe key + staging) | Cart, server pricing, shipping, Stripe Checkout, webhook → order, confirmation and status emails, `/order/[number]` | Test payment (card, TWINT) creates exactly one paid order and sends the email | Stripe account, shipping rates, VAT status |
 | 7 | **Admin & production** ✅ | Auth.js + 2FA, orders board, order detail + A4 job sheet, print-file jobs, catalogue admin, uploads review, redirects, settings | Staff can take an order from Paid to Completed and download print files | Staff list and roles |
 | 8 | **Legal & SEO** ✅ (legal texts are drafts until OnePac confirms them) | Impressum, privacy, terms, sitemap, robots, canonicals, structured data, redirect middleware with miss logging | All legal pages live, old URLs redirect | Legal texts, Impressum email and phone |
-| 9 | **Launch** | Staging review with OnePac, final migration, DNS cutover, live test orders (refunded), monitoring | Live on `onepac.shop`, backups verified by a test restore | Sign-off from the staging review |
+| 9 | **Launch** (prep ✅: monitoring, launch check, backup test, runbook `docs/launch.md`; the launch itself needs server access and OnePac sign-off) | Staging review with OnePac, final migration, DNS cutover, live test orders (refunded), monitoring | Live on `onepac.shop`, backups verified by a test restore | Sign-off from the staging review |
 
 Order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. Modules 3 and 5 are the riskiest, so start each one's blocker request (WooCommerce key, GLB model) early, even before the module itself starts.
 

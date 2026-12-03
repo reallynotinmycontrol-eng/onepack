@@ -5,6 +5,7 @@ Custom-coded print-on-demand shop for [OnePac](https://onepac.shop) (Zürich), r
 - **Project brief and hard rules:** [`CLAUDE.md`](CLAUDE.md). Read it first.
 - **Architecture plan:** `docs/architecture.md` (TODO: export from the architecture artifact into this repo).
 - **Decision log:** [`docs/decisions.md`](docs/decisions.md)
+- **Launch runbook:** [`docs/launch.md`](docs/launch.md)
 
 Stack: Next.js 16 (App Router) · TypeScript strict · Tailwind 4 · PostgreSQL + Prisma 7 · zod · Vitest · pnpm · Docker Compose + Caddy on a Hostinger VPS, behind Cloudflare.
 
@@ -31,17 +32,18 @@ pnpm db:seed                 # garments, colours, sizes, shipping, settings + 3 
 pnpm dev                     # http://localhost:3000, health check at /api/health
 ```
 
-| Script                     | What it does                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------------- |
-| `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit.                    |
-| `pnpm test` / `test:watch` | Vitest unit tests                                                                         |
-| `pnpm test:e2e`            | Playwright browser + accessibility tests (run `pnpm build` first)                         |
-| `pnpm format`              | Prettier (with Tailwind class sorting)                                                    |
-| `pnpm db:migrate`          | `prisma migrate dev`                                                                      |
-| `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                                                 |
-| `pnpm db:seed`             | idempotent seed; safe to re-run                                                           |
-| `pnpm migrate:woo …`       | WooCommerce migration, see [scripts/migrate-woo/README.md](scripts/migrate-woo/README.md) |
-| `pnpm db:studio`           | Prisma Studio                                                                             |
+| Script                     | What it does                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm check`               | typecheck + lint + format check + unit tests. Run before every commit.                          |
+| `pnpm test` / `test:watch` | Vitest unit tests                                                                               |
+| `pnpm test:e2e`            | Playwright browser + accessibility tests (run `pnpm build` first)                               |
+| `pnpm format`              | Prettier (with Tailwind class sorting)                                                          |
+| `pnpm db:migrate`          | `prisma migrate dev`                                                                            |
+| `pnpm db:deploy`           | `prisma migrate deploy` (CI / production)                                                       |
+| `pnpm db:seed`             | idempotent seed; safe to re-run                                                                 |
+| `pnpm migrate:woo …`       | WooCommerce migration, see [scripts/migrate-woo/README.md](scripts/migrate-woo/README.md)       |
+| `pnpm db:studio`           | Prisma Studio                                                                                   |
+| `pnpm launch:check`        | what still blocks launch (`--target staging`, `--online`), see [docs/launch.md](docs/launch.md) |
 
 ### Layout
 
@@ -187,3 +189,13 @@ Nightly encrypted `pg_dump` to a separate R2 bucket, kept 30 days. Hostinger's w
 4. Delete the private key from the server: `shred -u ~/onepac-backup.key`.
 
 Restores run in a single transaction, so a failed restore leaves the database unchanged.
+
+### Test a backup (monthly, and before launch)
+
+On a machine with Docker, `age`, the private key and `deploy/backup.env`:
+
+```bash
+deploy/verify-backup.sh ~/onepac-backup.key latest
+```
+
+It fails if the newest backup is older than 36 hours, restores it into a throwaway Postgres container (never the live database) and checks the shop's tables hold data.
