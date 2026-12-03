@@ -25,7 +25,14 @@ COPY . .
 # NEXT_PUBLIC_* values are inlined at build time. One image is promoted from
 # staging to production, so these must be the production values.
 ARG NEXT_PUBLIC_SITE_URL=https://onepac.shop
-ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# Monitoring (optional; empty = off). The browser tells staging from production by hostname.
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ARG NEXT_PUBLIC_SENTRY_RELEASE=
+ARG NEXT_PUBLIC_PLAUSIBLE_DOMAIN=
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
+    NEXT_PUBLIC_SENTRY_RELEASE=$NEXT_PUBLIC_SENTRY_RELEASE \
+    NEXT_PUBLIC_PLAUSIBLE_DOMAIN=$NEXT_PUBLIC_PLAUSIBLE_DOMAIN
 RUN pnpm build
 
 # ── Migrations / seed ─────────────────────────────────────────────────────────

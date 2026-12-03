@@ -23,6 +23,12 @@ const serverEnvSchema = z.object({
   EMAIL_FROM: z.string().optional(),
   ADMIN_ALERT_EMAIL: z.email().optional(),
   SENTRY_DSN: z.url().optional(),
+  SENTRY_ENVIRONMENT: z.enum(["production", "staging", "development"]).optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.url().optional(),
+  NEXT_PUBLIC_PLAUSIBLE_DOMAIN: z
+    .string()
+    .regex(/^[a-z0-9.-]+$/)
+    .optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

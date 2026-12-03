@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   // reach their new page in one redirect instead of two.
   skipTrailingSlashRedirect: true,
   // Native renderer for print files: loaded from node_modules at runtime, not bundled.
-  serverExternalPackages: ["@resvg/resvg-js", "sharp"],
+  // Sentry's server SDK resolves its own files at runtime, so it must not be bundled either.
+  serverExternalPackages: ["@resvg/resvg-js", "sharp", "@sentry/nextjs", "@sentry/server-runtime-injection"],
   images: {
     // No on-the-fly optimisation: sharp runs only in the import script and upload job,
     // never per request (CLAUDE.md section 2). Those jobs write ready-made WebP sizes to R2.

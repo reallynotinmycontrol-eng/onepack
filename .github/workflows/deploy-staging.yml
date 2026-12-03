@@ -49,6 +49,9 @@ jobs:
           # Production values: the same image is promoted from staging to production.
           build-args: |
             NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL || 'https://onepac.shop' }}
+            NEXT_PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+            NEXT_PUBLIC_SENTRY_RELEASE=${{ github.sha }}
+            NEXT_PUBLIC_PLAUSIBLE_DOMAIN=${{ vars.NEXT_PUBLIC_PLAUSIBLE_DOMAIN || 'onepac.shop' }}
           tags: |
             ${{ steps.img.outputs.app }}:${{ github.sha }}
             ${{ steps.img.outputs.app }}:main
