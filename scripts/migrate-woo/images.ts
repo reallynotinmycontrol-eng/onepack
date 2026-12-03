@@ -3,6 +3,8 @@
  * sharp runs here (and in the upload job), never per request (CLAUDE.md section 2).
  */
 import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import sharp from "sharp";
 
@@ -84,6 +86,23 @@ export class R2Store implements ObjectStore {
         CacheControl: "public, max-age=31536000, immutable",
       }),
     );
+  }
+}
+
+/**
+ * Development only: the folder the app's local storage driver serves (LOCAL_STORAGE_DIR),
+ * so catalogue images show without an R2 bucket.
+ */
+export class LocalFolderStore implements ObjectStore {
+  private readonly root: string;
+  constructor(root: string) {
+    this.root = path.resolve(root);
+  }
+  async put(key: string, body: Buffer) {
+    const file = path.resolve(this.root, key);
+    if (!file.startsWith(this.root + path.sep)) throw new Error(`Bad storage key: ${key}`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, body);
   }
 }
 

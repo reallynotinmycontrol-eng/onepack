@@ -1,6 +1,9 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { copyImage, imageKey, MemoryStore } from "../images";
+import { copyImage, imageKey, LocalFolderStore, MemoryStore } from "../images";
 
 async function jpeg(width: number, height: number) {
   return sharp({ create: { width, height, channels: 3, background: "#1f3d2b" } })
@@ -39,5 +42,19 @@ describe("copyImage", () => {
     await expect(copyImage("https://x/404.jpg", store, serve(null, 404))).rejects.toThrow("404");
     await expect(copyImage("https://x/bad.jpg", store, serve(Buffer.from("not an image")))).rejects.toThrow();
     expect(store.objects.size).toBe(0);
+  });
+});
+
+describe("LocalFolderStore", () => {
+  it("writes objects under the folder the dev storage driver serves, and nowhere else", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "onepac-local-store-"));
+    try {
+      const store = new LocalFolderStore(root);
+      await store.put("catalogue/abc/400.webp", Buffer.from("webp"));
+      expect(await readFile(path.join(root, "catalogue/abc/400.webp"), "utf8")).toBe("webp");
+      await expect(store.put("../escape.webp", Buffer.from("x"))).rejects.toThrow(/Bad storage key/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

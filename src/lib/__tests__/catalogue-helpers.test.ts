@@ -13,11 +13,11 @@ describe("catalogueImage", () => {
     });
   });
   it("falls back to a full URL, then to null", () => {
-    expect(catalogueImage({ url: "https://x/p.webp" }, "x", undefined)).toEqual({
+    expect(catalogueImage({ url: "https://x/p.webp" }, "x", null)).toEqual({
       src: "https://x/p.webp",
       alt: "x",
     });
-    expect(catalogueImage({ r2Key: "k" }, "x", undefined)).toBeNull();
+    expect(catalogueImage({ r2Key: "k" }, "x", null)).toBeNull();
     expect(catalogueImage({}, "x", "https://cdn")).toBeNull();
   });
 });

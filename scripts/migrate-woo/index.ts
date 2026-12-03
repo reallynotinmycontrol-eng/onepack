@@ -4,7 +4,8 @@
  *   pnpm migrate:woo fetch                 download a snapshot (needs WOO_* keys)
  *   pnpm migrate:woo plan   [--strict]     dry run: transform + report, no writes
  *   pnpm migrate:woo apply  [--strict]     write designs, listings, images rows, redirects
- *   pnpm migrate:woo images                copy pending images to R2 (needs R2_* keys)
+ *   pnpm migrate:woo images [--local]      copy pending images to R2 (needs R2_* keys),
+ *                                          or with --local into local dev storage
  *   pnpm migrate:woo orders-csv            archive past orders as CSV
  *
  * Options: --snapshot <dir> (default: newest in data/woo-snapshot), --mapping <file>, --no-orders
@@ -15,7 +16,8 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { createDb } from "./db";
 import { fetchSnapshot, loadSnapshot, saveSnapshot } from "./fetch";
-import { R2Store } from "./images";
+import { LOCAL_ROUTE } from "../../src/lib/storage/constants";
+import { LocalFolderStore, R2Store, type ObjectStore } from "./images";
 import {
   applyPlan,
   copyPendingImages,
@@ -37,6 +39,7 @@ const { positionals, values } = parseArgs({
     snapshot: { type: "string" },
     mapping: { type: "string", default: DEFAULT_MAPPING_PATH },
     strict: { type: "boolean", default: false },
+    local: { type: "boolean", default: false },
     "no-orders": { type: "boolean", default: false },
   },
 });
@@ -118,23 +121,29 @@ async function main() {
     }
 
     case "images": {
-      const [accountId, keyId, secret, bucket, publicUrl] = requireEnv(
-        "R2_ACCOUNT_ID",
-        "R2_ACCESS_KEY_ID",
-        "R2_SECRET_ACCESS_KEY",
-        "R2_BUCKET",
-        "R2_PUBLIC_URL",
-      );
+      let store: ObjectStore;
+      let publicUrl: string;
+      if (values.local) {
+        // Development: copy into the local storage folder the dev server serves.
+        if (process.env.NODE_ENV === "production") throw new Error("--local is for development only");
+        const root = process.env.LOCAL_STORAGE_DIR ?? ".data/storage";
+        store = new LocalFolderStore(root);
+        publicUrl = LOCAL_ROUTE;
+        log(`Copying images into ${root} (local storage, development only)`);
+      } else {
+        const [accountId, keyId, secret, bucket, r2PublicUrl] = requireEnv(
+          "R2_ACCOUNT_ID",
+          "R2_ACCESS_KEY_ID",
+          "R2_SECRET_ACCESS_KEY",
+          "R2_BUCKET",
+          "R2_PUBLIC_URL",
+        );
+        store = new R2Store(accountId, keyId, secret, bucket);
+        publicUrl = r2PublicUrl;
+      }
       const db = createDb();
       try {
-        const result: ImageRunResult = await copyPendingImages(
-          db,
-          new R2Store(accountId, keyId, secret, bucket),
-          {
-            publicUrl,
-            log,
-          },
-        );
+        const result: ImageRunResult = await copyPendingImages(db, store, { publicUrl, log });
         log(
           `Copied ${result.copied} images, ${result.failed.length} failed, ${result.remaining} remaining; set ${result.previewsSet} design previews.`,
         );

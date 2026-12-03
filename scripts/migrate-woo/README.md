@@ -11,6 +11,7 @@ pnpm migrate:woo fetch          # 1. download a snapshot → data/woo-snapshot/<
 pnpm migrate:woo plan           # 2. dry run: transform + report, writes nothing to the DB
 pnpm migrate:woo apply          # 3. write themes, designs, listings, image rows, redirects
 pnpm migrate:woo images         # 4. copy images to R2 + WebP sizes (resumable)
+pnpm migrate:woo images --local # 4. (development, no R2) the same into local storage (LOCAL_STORAGE_DIR)
 pnpm migrate:woo orders-csv     # 5. archive past orders as CSV (personal data; keep private)
 ```
 
