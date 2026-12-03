@@ -40,10 +40,12 @@ FROM deps AS migrate
 ENV NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
 COPY tsconfig.json ./
 COPY src/lib ./src/lib
-COPY scripts/admin-invite.ts ./scripts/admin-invite.ts
+COPY src/content ./src/content
+COPY scripts/admin-invite.ts scripts/launch-check.ts ./scripts/
 USER node
 # Seed (reference data only in production): docker compose run --rm migrate prisma db seed
 # Invite staff:  docker compose run --rm migrate tsx scripts/admin-invite.ts <email> "<name>" OWNER
+# Launch check:  docker compose run --rm migrate tsx scripts/launch-check.ts --online
 CMD ["prisma", "migrate", "deploy"]
 
 # ── Runtime ───────────────────────────────────────────────────────────────────
