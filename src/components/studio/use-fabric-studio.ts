@@ -9,12 +9,25 @@ import {
   layerDpi,
   maxWidthForDpi,
   presetPlacement,
+  shrinkToFit,
   SIDES,
+  TEXT_MAX_WIDTH_SHARE,
   type PresetId,
   type PrintArea,
   type Side,
 } from "@/lib/studio/geometry";
 import type { StudioDesign } from "@/lib/studio/schema";
+
+/** Keep text inside the print area as it is typed or its font changes (scales down only). */
+function fitTextToArea(o: FabricObject, area: PrintArea) {
+  if (!(o instanceof IText) || !area) return;
+  const max = canvasSize(area).width * TEXT_MAX_WIDTH_SHARE;
+  const scale = shrinkToFit(o.getScaledWidth(), o.scaleX ?? 1, max);
+  if (scale !== o.scaleX) {
+    o.set({ scaleX: scale, scaleY: scale });
+    o.setCoords();
+  }
+}
 
 /** Layer metadata stored on each Fabric object and kept in its JSON. */
 const META_KEYS = [
@@ -164,7 +177,10 @@ export function useFabricStudio(opts: {
       canvas.on("object:modified", onChange);
       canvas.on("object:scaling", onChange);
       canvas.on("object:rotating", onChange);
-      canvas.on("text:changed", onChange);
+      canvas.on("text:changed", (e) => {
+        fitTextToArea(e.target as unknown as StudioObject, areasRef.current[s]);
+        sync();
+      });
       canvas.on("selection:created", (e) =>
         setSelectedId((e.selected?.[0] as StudioObject)?.layerId ?? null),
       );
@@ -355,13 +371,14 @@ export function useFabricStudio(opts: {
 
   const setText: FabricStudio["setText"] = useCallback(
     (props) =>
-      mutate((o) => {
+      mutate((o, s) => {
         if (!(o instanceof IText)) return;
         if (props.text !== undefined) o.set({ text: props.text.slice(0, 200) });
         const font = props.fontId ? fontsRef.current.find((f) => f.id === props.fontId) : undefined;
         if (font) Object.assign(o, { fontId: font.id }).set({ fontFamily: font.family });
         if (props.fill === "auto") Object.assign(o, { autoColour: true }).set({ fill: autoTextColour() });
         else if (props.fill) Object.assign(o, { autoColour: false }).set({ fill: props.fill });
+        if (props.text !== undefined || font) fitTextToArea(o, areasRef.current[s]);
       }),
     [mutate, autoTextColour],
   );

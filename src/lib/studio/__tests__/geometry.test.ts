@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  shrinkToFit,
   canvasSize,
   formatCm,
   layerDpi,
@@ -54,5 +55,14 @@ describe("maxWidthForDpi", () => {
     const w = maxWidthForDpi(3000, 250);
     expect(layerDpi(3000, w)).toBeGreaterThanOrEqual(249);
     expect(formatCm(w)).toBe("30.5 cm");
+  });
+});
+
+describe("shrinkToFit", () => {
+  it("scales a too-wide layer down to the limit and leaves narrower ones alone", () => {
+    expect(shrinkToFit(622, 1, 540)).toBeCloseTo(540 / 622);
+    expect(shrinkToFit(622 * 0.5, 0.5, 540)).toBe(0.5);
+    expect(shrinkToFit(1080, 2, 540)).toBe(1);
+    expect(shrinkToFit(0, 1, 540)).toBe(1);
   });
 });

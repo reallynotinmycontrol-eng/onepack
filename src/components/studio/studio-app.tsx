@@ -62,7 +62,9 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
 
   // Load the studio fonts before they are drawn on the canvas.
   useEffect(() => {
-    for (const f of fonts) void document.fonts.load(`72px ${f.family}`);
+    // A rejected load (e.g. no local Arial for the metric fallback face, common on Android and
+    // Linux) is harmless: the web font itself still loads. Catch it so it isn't reported as an error.
+    for (const f of fonts) document.fonts.load(`72px ${f.family}`).catch(() => {});
   }, [fonts]);
 
   const allLayers = [...studio.layers.FRONT, ...studio.layers.BACK];

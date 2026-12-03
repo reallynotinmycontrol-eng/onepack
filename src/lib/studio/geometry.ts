@@ -29,6 +29,14 @@ export function cmToPx(cm: number): number {
   return cm * PX_PER_CM;
 }
 
+/** Share of the print area's width that new or edited text may fill. */
+export const TEXT_MAX_WIDTH_SHARE = 0.9;
+
+/** The scale that keeps a layer at most `maxPx` wide. Only ever shrinks. */
+export function shrinkToFit(scaledWidthPx: number, scale: number, maxPx: number): number {
+  return scaledWidthPx > maxPx && scaledWidthPx > 0 ? scale * (maxPx / scaledWidthPx) : scale;
+}
+
 /** Round to 0.1 cm for display. */
 export function formatCm(px: number): string {
   return `${(Math.round(pxToCm(px) * 10) / 10).toFixed(1)} cm`;

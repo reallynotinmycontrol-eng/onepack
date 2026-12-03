@@ -27,6 +27,18 @@ test("adds and edits a text layer", async ({ page }) => {
   );
 });
 
+test("long text shrinks to stay inside the print area", async ({ page }) => {
+  await page.getByRole("button", { name: "Add text" }).click();
+  await page.getByLabel("Text", { exact: true }).fill("Wear your story, every single day");
+  // The 30 cm wide area: text is kept to 90 % of it (27 cm).
+  await expect(page.getByLabel("Width (cm)")).toHaveValue("27");
+  await page.getByLabel("Font").selectOption({ label: "Permanent Marker" });
+  // A wider font is shrunk again (the field updates once the font is applied).
+  await expect(async () => {
+    expect(Number(await page.getByLabel("Width (cm)").inputValue())).toBeLessThanOrEqual(27);
+  }).toPass();
+});
+
 test("printing on both sides adds the second-side surcharge", async ({ page }) => {
   const price = page.locator("section[aria-labelledby=price-heading]");
   await page.getByRole("button", { name: "Add text" }).click();
