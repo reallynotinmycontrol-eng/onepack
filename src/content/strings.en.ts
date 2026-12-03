@@ -128,6 +128,7 @@ export const en = {
     blurryHelp: "Make the image smaller or upload a larger file.",
     acceptBlurry: "I accept a blurry print for low-resolution images.",
     preview: "Preview",
+    backToEditor: (side: string) => `Back to the editor (${side}). Live view of your design.`,
     previewSide: (side: string) => `${side} of the shirt`,
     preview3d: "3D preview of your T-shirt. Drag to turn it, or use the view buttons.",
     views: { FRONT: "Front", RIGHT: "Right", BACK: "Back", LEFT: "Left" } as Record<

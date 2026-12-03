@@ -282,3 +282,35 @@ test.describe("3D preview", () => {
     await expect(page.getByTestId("studio-3d")).toHaveCount(0);
   });
 });
+
+test("on phones, a live thumbnail shows the design while the controls are in view", async ({
+  page,
+}, info) => {
+  const mini = page.getByTestId("studio-mini-preview");
+  await page.getByRole("button", { name: "Add text" }).click();
+  const text = page.getByLabel("Text", { exact: true });
+  await text.scrollIntoViewIfNeeded();
+  if (info.project.name !== "mobile") {
+    // Desktop: the tools sit beside the editor, so no thumbnail.
+    await expect(mini).toBeHidden();
+    return;
+  }
+  await expect(mini).toBeVisible();
+  await expect(mini).toHaveAccessibleName(/Back to the editor \(Front\)/);
+  // It draws the design (not just the shirt colour).
+  await text.fill("WWWWWW");
+  await expect
+    .poll(() =>
+      mini.locator("canvas").evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        let ink = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) ink++;
+        return ink > 50;
+      }),
+    )
+    .toBe(true);
+  // Tapping it goes back to the editor, and it disappears.
+  await mini.click();
+  await expect(page.locator("canvas[data-side=FRONT]").first()).toBeInViewport();
+  await expect(mini).toBeHidden();
+});

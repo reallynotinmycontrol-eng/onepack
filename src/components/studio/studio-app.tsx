@@ -17,6 +17,7 @@ import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side }
 import type { StudioConfig } from "@/lib/studio/config";
 import { Mockup } from "./mockup";
 import type { CaptureSide } from "./shirt-3d";
+import { MiniPreview } from "./mini-preview";
 import { useInView } from "./use-in-view";
 import { hasWebGL } from "./webgl";
 
@@ -99,6 +100,9 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
   // (This component only renders in the browser: the loader turns off server rendering.)
   const [webgl] = useState(hasWebGL);
   const capture = useRef<CaptureSide | null>(null);
+  // Phones: a live thumbnail of the design while the editor is scrolled away.
+  const editorArea = useRef<HTMLDivElement>(null);
+  const editorOnScreen = useInView(editorArea);
   // three.js is about 1 MB: load it when the preview comes near the screen (on phones it is
   // below the editor), or when a design is added to the cart, for the 3D cart pictures.
   const previewBox = useRef<HTMLDivElement>(null);
@@ -266,32 +270,50 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
         <p id={editorHelpId} className="text-fg-muted text-sm">
           {t.studio.editorHelp}
         </p>
-        {SIDES.map((s) => {
-          const { width, height } = canvasSize(config.areas[s]);
-          return (
-            <div
-              key={s}
-              role="tabpanel"
-              hidden={studio.side !== s}
-              aria-label={t.studio.editorLabel(t.studio.sides[s])}
-              className="mx-auto w-full max-w-lg"
-            >
+        <div ref={editorArea} className="flex flex-col gap-6">
+          {SIDES.map((s) => {
+            const { width, height } = canvasSize(config.areas[s]);
+            return (
               <div
-                // "application": the arrow keys move the selected layer instead of scrolling the page.
-                role="application"
-                aria-roledescription="design editor"
-                tabIndex={0}
-                onKeyDown={onEditorKey}
-                aria-describedby={editorHelpId}
+                key={s}
+                role="tabpanel"
+                hidden={studio.side !== s}
                 aria-label={t.studio.editorLabel(t.studio.sides[s])}
-                className="rounded-card outline-border-strong relative w-full outline-2 outline-offset-4 outline-dashed"
-                style={{ aspectRatio: `${width} / ${height}`, backgroundColor: garmentHex }}
+                className="mx-auto w-full max-w-lg"
               >
-                <canvas ref={studio.bindCanvas(s)} data-side={s} />
+                <div
+                  // "application": the arrow keys move the selected layer instead of scrolling the page.
+                  role="application"
+                  aria-roledescription="design editor"
+                  tabIndex={0}
+                  onKeyDown={onEditorKey}
+                  aria-describedby={editorHelpId}
+                  aria-label={t.studio.editorLabel(t.studio.sides[s])}
+                  className="rounded-card outline-border-strong relative w-full outline-2 outline-offset-4 outline-dashed"
+                  style={{ aspectRatio: `${width} / ${height}`, backgroundColor: garmentHex }}
+                >
+                  <canvas ref={studio.bindCanvas(s)} data-side={s} />
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        {!editorOnScreen && studio.layers[studio.side].length > 0 && (
+          <MiniPreview
+            side={studio.side}
+            sideName={t.studio.sides[studio.side]}
+            renderSide={studio.renderSide}
+            renderTick={studio.renderTick}
+            garmentHex={garmentHex}
+            aspect={config.areas[studio.side].widthMm / config.areas[studio.side].heightMm}
+            onOpen={() =>
+              editorArea.current?.scrollIntoView({
+                behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                block: "center",
+              })
+            }
+          />
+        )}
 
         <section aria-labelledby="preview-heading">
           <h2 id="preview-heading" className="text-xl">
