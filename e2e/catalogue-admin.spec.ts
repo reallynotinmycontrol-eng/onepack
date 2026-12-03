@@ -10,6 +10,8 @@ const GONE = "We couldn't find that";
 const cuid = () => `ce2e${randomBytes(10).toString("hex")}`;
 
 async function noAxeViolations(page: Page) {
+  // A client-side navigation swaps the <title> for a moment: scan the settled page.
+  await expect(page.locator("head > title")).toHaveCount(1);
   const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 }
@@ -123,6 +125,7 @@ test("the owner changes a garment price and the shop shows it at once", async ({
     .getByRole("navigation", { name: "Admin" })
     .getByRole("link", { name: "Garments & prices" })
     .click();
+  await expect(page.getByRole("heading", { name: "Garments & prices", level: 1 })).toBeVisible();
   await noAxeViolations(page);
   const sweat = page.getByRole("region", { name: /^Sweatshirt/ });
   const price = sweat.getByLabel("Price (CHF)");
@@ -170,6 +173,7 @@ test("the owner checks settings and fixes a missing page with a redirect", async
   const missing = `/product/e2e-gone-${tag}`;
   await sql(`INSERT INTO "RedirectMiss" (id, path, hits) VALUES ($1, $2, 7)`, [cuid(), missing]);
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Redirects" }).click();
+  await expect(page.getByRole("heading", { name: "Redirects", level: 1 })).toBeVisible();
   await noAxeViolations(page);
   const misses = page.getByRole("region", { name: /^Not found/ });
   await expect(misses.getByText(missing, { exact: true })).toBeVisible();
