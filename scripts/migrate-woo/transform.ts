@@ -15,6 +15,8 @@ export interface GarmentInfo {
   slug: string;
   name: string;
   descriptionTemplate: string | null;
+  /** Our current base price, to compare with the shop's (report only). */
+  basePriceRappen?: number;
 }
 
 export interface CatalogueRefs {
@@ -92,7 +94,7 @@ export interface TransformReport {
   unmappedUrls: UnmappedUrl[];
   unknownColours: string[];
   unknownSizes: string[];
-  observedPricesChf: Record<string, { min: number; max: number; products: number }>;
+  observedPricesChf: Record<string, { min: number; max: number; products: number; oursChf?: number }>;
   /** Photos used by more than one listing: usually a wrong photo in WooCommerce. */
   sharedImages: { sourceUrl: string; listings: string[] }[];
 }
@@ -323,7 +325,13 @@ export function transform(snapshot: Snapshot, mapping: Mapping, refs: CatalogueR
     // Price observations help settle the open pricing question.
     const price = Number.parseFloat(product.regular_price || product.price);
     if (Number.isFinite(price) && price > 0) {
-      const o = (report.observedPricesChf[garment] ??= { min: price, max: price, products: 0 });
+      const ours = refs.garments.find((g) => g.code === garment)?.basePriceRappen;
+      const o = (report.observedPricesChf[garment] ??= {
+        min: price,
+        max: price,
+        products: 0,
+        ...(ours !== undefined && { oursChf: ours / 100 }),
+      });
       o.min = Math.min(o.min, price);
       o.max = Math.max(o.max, price);
       o.products++;

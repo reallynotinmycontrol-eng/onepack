@@ -199,6 +199,8 @@ WOO_CONSUMER_SECRET=
 
 ## 13. Open questions (waiting on OnePac)
 
+The full request list sent to OnePac (21 numbered items, ticked off as answers arrive): https://claude.ai/artifact/V6nHP26XveG8M3sUtuxWRY
+
 - Original print-ready artwork files for the ~120 designs (WordPress probably only has mock-ups).
 - VAT registered? VAT number?
 - Shipping carrier and rates for CH, EU and the rest of the world, plus any free-shipping threshold.

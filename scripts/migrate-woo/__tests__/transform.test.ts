@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mappingSchema } from "../mapping";
+import { formatReport } from "../report";
 import { transform, type CatalogueRefs } from "../transform";
 import { fixtureRefs, fixtureSnapshot } from "./fixtures/snapshot";
 
@@ -155,6 +156,18 @@ describe("transform: report", () => {
       HOODIEF: { min: 49.99, max: 69.9, products: 2 },
       CAP: { min: 35, max: 35, products: 1 },
     });
+  });
+
+  it("flags a garment whose price differs from the shop's", () => {
+    const priced = {
+      ...refs,
+      garments: refs.garments.map((g) => ({ ...g, basePriceRappen: g.code === "CAP" ? 3900 : 4999 })),
+    };
+    const report = transform(fixtureSnapshot, mapping, priced).report;
+    expect(report.observedPricesChf.TSHIRT.oursChf).toBe(49.99);
+    const md = formatReport(report);
+    expect(md).toContain("TSHIRT: 49.99–49.99 over 4 products (ours: 49.99)");
+    expect(md).toContain("CAP: 35.00–35.00 over 1 products (**ours: 39.00, differs**");
   });
 
   it("is deterministic", () => {

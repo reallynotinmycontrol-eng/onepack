@@ -62,7 +62,7 @@ const garments: GarmentSeed[] = [
     code: "SLEEVELESS",
     slug: "sleeveless",
     name: "Sleeveless",
-    basePriceRappen: 4499,
+    basePriceRappen: 3999, // the live shop's price (snapshot 2026-12-01)
     studioEnabled: false,
     printAreasMm: { FRONT: [300, 400], BACK: [300, 400] },
   },

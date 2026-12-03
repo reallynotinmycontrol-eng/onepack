@@ -65,7 +65,13 @@ export function formatReport(r: TransformReport, load?: LoadResult, images?: Ima
   h("Prices seen in WooCommerce (CHF, for the pricing question)");
   list(
     Object.entries(r.observedPricesChf),
-    ([g, p]) => `${g}: ${p.min.toFixed(2)}–${p.max.toFixed(2)} over ${p.products} products`,
+    ([g, p]) =>
+      `${g}: ${p.min.toFixed(2)}–${p.max.toFixed(2)} over ${p.products} products` +
+      (p.oursChf === undefined
+        ? ""
+        : p.oursChf >= p.min && p.oursChf <= p.max
+          ? ` (ours: ${p.oursChf.toFixed(2)})`
+          : ` (**ours: ${p.oursChf.toFixed(2)}, differs**: set it in Admin ▸ Garments & prices)`),
   );
   h("Not published in WooCommerce (not imported)");
   list(r.productsNotPublished, (p) => `${p.id}: “${p.title}” (${p.status})`);

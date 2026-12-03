@@ -33,7 +33,9 @@ const counts = (): Counts => ({ created: 0, updated: 0 });
 
 export async function loadCatalogueRefs(db: Db): Promise<CatalogueRefs> {
   const [garments, colours, sizes] = await Promise.all([
-    db.garment.findMany({ select: { code: true, slug: true, name: true, descriptionTemplate: true } }),
+    db.garment.findMany({
+      select: { code: true, slug: true, name: true, descriptionTemplate: true, basePriceRappen: true },
+    }),
     db.colour.findMany({ select: { code: true, name: true } }),
     db.size.findMany({ select: { code: true } }),
   ]);
