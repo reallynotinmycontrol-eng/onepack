@@ -5,6 +5,12 @@ import { authenticate, type AdminRole } from "@/lib/admin/accounts";
 import { db } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 
+/**
+ * Sign-in attempts per IP address per 15 minutes. The browser tests raise it: they all
+ * sign in from one address. (Per account it stays at 8.)
+ */
+const LOGIN_IP_LIMIT = Number(process.env.LOGIN_IP_LIMIT) > 0 ? Number(process.env.LOGIN_IP_LIMIT) : 20;
+
 declare module "next-auth" {
   interface Session {
     user: { id: string; role: AdminRole } & DefaultSession["user"];
@@ -44,7 +50,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Slow down guessing: per IP and per account.
         const ip = clientIp(request.headers);
         if (
-          !rateLimit(`login-ip:${ip}`, 20, 15 * 60_000) ||
+          !rateLimit(`login-ip:${ip}`, LOGIN_IP_LIMIT, 15 * 60_000) ||
           !rateLimit(`login-email:${parsed.data.email.toLowerCase()}`, 8, 15 * 60_000)
         ) {
           return null;

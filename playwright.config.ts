@@ -44,6 +44,8 @@ export default defineConfig({
       // The proxy reloads redirects at once (production: once a minute) and writes misses quickly.
       REDIRECTS_TTL_MS: "0",
       AUTH_SECRET: "e2e-only-auth-secret-never-use-in-production",
+      // Every test signs in from 127.0.0.1; production keeps the default of 20 per 15 minutes.
+      LOGIN_IP_LIMIT: "200",
     },
     timeout: 60_000,
   },
