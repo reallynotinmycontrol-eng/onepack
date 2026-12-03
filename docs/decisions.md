@@ -228,3 +228,17 @@ What the real data changed:
 - **three.js loads only on `/studio`** (a dynamic import), and only when the browser has WebGL. Otherwise the 2D mock-ups are shown, as before. The preview spins until the visitor turns it or picks a view, and doesn't spin with "reduce motion" set. The view buttons and Spin toggle are keyboard-usable; the canvas itself is hidden from screen readers.
 - **Cart snapshots stay flat for now.** The spec asks for 3D front and back snapshots on add-to-cart. Those are worth taking from the real model, not the stand-in, so they come with the GLB. Until then the cart and admin show the flat 2D previews.
 - Pinned: `three` 0.187.0, `@react-three/fiber` 9.8.2, `@react-three/drei` 10.7.9.
+
+## 2026-12-03: Module 5: 3D cart snapshots and model upload
+
+- **Cart and order pictures are now taken from the 3D preview** on add-to-cart: one 600 × 600 PNG per printed side, the shirt seen straight from the front or back, in its colour, with a transparent background. A separate camera renders them, so the customer's view doesn't move. Without WebGL (or if the capture fails), the flat print-area picture is used as before. This replaces the earlier plan to wait for the real model: the code is the same for any model, so the pictures improve by themselves once OnePac's GLB is uploaded.
+- **The owner uploads the garment's 3D model in Admin ▸ Garments** (studio garments only). It goes straight to storage like artwork, then the server checks it before using it:
+  - glTF 2.0 binary;
+  - at most 30 MB;
+  - parts named `Body`, `PrintFront` and `PrintBack`;
+  - no Draco or KTX2 compression, because those need a decoder from another site.
+
+  A refused file is deleted again and the message names the problem (e.g. "Missing: PrintBack"). "Use the stand-in shirt again" switches back. The old file stays in storage, and both changes are in the audit log. The studio loads models without the Draco decoder.
+
+- **Staff sign-in limit per IP is a setting** (`LOGIN_IP_LIMIT`, default 20 per 15 minutes). Production keeps 20. The browser tests set 200, because every test signs in from the same address; the suite had just reached the limit. The per-account limit (8) is unchanged.
+- **Tests build real `.glb` files** (`e2e/fixtures/glb.ts`). An e2e test uploads a wrong file, a model missing a part and a good one, then checks that the studio draws the uploaded model in the chosen colour. Until now, nothing had exercised the model path.

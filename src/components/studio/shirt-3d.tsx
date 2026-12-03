@@ -17,6 +17,7 @@ import {
   Component,
   Suspense,
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -51,32 +52,36 @@ function usePrintTextures(
     FRONT: null,
     BACK: null,
   });
+  const draw = useCallback(
+    (prev: Record<Side, THREE.CanvasTexture | null>) => {
+      const next = { ...prev };
+      for (const s of ["FRONT", "BACK"] as Side[]) {
+        const el = renderSide(s, 2);
+        if (!el) continue;
+        const tex = prev[s] ?? new THREE.CanvasTexture(el);
+        tex.image = el;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        next[s] = tex;
+      }
+      return next;
+    },
+    [renderSide],
+  );
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      setTextures((prev) => {
-        const next = { ...prev };
-        for (const s of ["FRONT", "BACK"] as Side[]) {
-          const el = renderSide(s, 2);
-          if (!el) continue;
-          const tex = prev[s] ?? new THREE.CanvasTexture(el);
-          tex.image = el;
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.anisotropy = 4;
-          tex.needsUpdate = true;
-          next[s] = tex;
-        }
-        return next;
-      });
-    }, 120);
+    const id = window.setTimeout(() => setTextures(draw), 120);
     return () => window.clearTimeout(id);
-  }, [renderSide, renderTick]);
+  }, [draw, renderTick]);
   // The same texture objects are updated in place; free them only when the preview goes away.
   const latest = useRef(textures);
   useEffect(() => {
     latest.current = textures;
   }, [textures]);
   useEffect(() => () => Object.values(latest.current).forEach((tex) => tex?.dispose()), []);
-  return textures;
+  /** Brings the existing textures up to date right now (before a snapshot). */
+  const refresh = useCallback(() => void draw(latest.current), [draw]);
+  return { textures, refresh };
 }
 
 /** The stand-in: the mock-up outline, extruded and bevelled, with a print panel per side. */
@@ -166,7 +171,8 @@ function GlbShirt({
   colour: string;
   textures: Record<Side, THREE.Texture | null>;
 }) {
-  const { scene } = useGLTF(url);
+  // No Draco: its decoder would load from another site (admin refuses such models anyway).
+  const { scene } = useGLTF(url, false);
   const model = useMemo(() => {
     const root = scene.clone(true);
     // Fit to the same size as the stand-in: 4.4 units tall, centred.
@@ -230,6 +236,49 @@ function CameraRig({
   return null;
 }
 
+/** Renders one side of the shirt to a square PNG (data URL) of this many pixels. */
+export type CaptureSide = (side: Side) => string | null;
+export const SNAPSHOT_PX = 600;
+
+/**
+ * Snapshots for the cart and the order (CLAUDE.md section 6): the shirt seen straight from
+ * the front or back, rendered with a separate camera so the visitor's view doesn't move.
+ */
+function Capturer({
+  captureRef,
+  refresh,
+}: {
+  captureRef: RefObject<CaptureSide | null>;
+  refresh: () => void;
+}) {
+  const { gl, scene, camera, invalidate } = useThree();
+  useEffect(() => {
+    captureRef.current = (side) => {
+      try {
+        refresh();
+        const cam = (camera as THREE.PerspectiveCamera).clone();
+        const a = AZIMUTH[side];
+        cam.position.set(Math.sin(a) * CAMERA_DISTANCE, CAMERA_HEIGHT, Math.cos(a) * CAMERA_DISTANCE);
+        cam.lookAt(0, 0, 0);
+        cam.updateMatrixWorld();
+        gl.render(scene, cam);
+        const out = document.createElement("canvas");
+        out.width = out.height = SNAPSHOT_PX;
+        out.getContext("2d")!.drawImage(gl.domElement, 0, 0, SNAPSHOT_PX, SNAPSHOT_PX);
+        return out.toDataURL("image/png");
+      } catch {
+        return null;
+      } finally {
+        invalidate(); // back to the visitor's view
+      }
+    };
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef, refresh, gl, scene, camera, invalidate]);
+  return null;
+}
+
 /** Redraws (frameloop "demand") whenever the print textures change. */
 function Redraw({ tick }: { tick: number }) {
   const { invalidate } = useThree();
@@ -242,13 +291,16 @@ export function Shirt3D({
   colour,
   renderSide,
   renderTick,
+  captureRef,
 }: {
   modelUrl: string | null;
   colour: string;
   renderSide: (s: Side, multiplier?: number) => HTMLCanvasElement | null;
   renderTick: number;
+  /** Filled with a snapshot function while the preview is on screen. */
+  captureRef?: RefObject<CaptureSide | null>;
 }) {
-  const textures = usePrintTextures(renderSide, renderTick);
+  const { textures, refresh } = usePrintTextures(renderSide, renderTick);
   const controls = useRef<OrbitControlsImpl | null>(null);
   const [view, setView] = useState<{ name: View; seq: number } | null>(null);
   // Spin by default, unless the visitor asked for less motion.
@@ -296,6 +348,7 @@ export function Shirt3D({
           />
           <CameraRig view={view} controls={controls} />
           <Redraw tick={renderTick} />
+          {captureRef && <Capturer captureRef={captureRef} refresh={refresh} />}
         </Canvas>
       </div>
       <div className="flex flex-wrap items-center gap-2">

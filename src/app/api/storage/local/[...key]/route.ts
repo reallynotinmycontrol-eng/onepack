@@ -2,6 +2,8 @@ import { apiError } from "@/lib/api";
 import { getLocalStorage } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES } from "@/lib/uploads/policy";
 
+const STAFF_UPLOAD_BYTES = 50 * 1024 * 1024;
+
 /**
  * Stand-in for R2 in development and tests (only when R2 isn't configured).
  * PUT needs a signature from presignPut; GET serves stored files.
@@ -11,6 +13,7 @@ const TYPES: Record<string, string> = {
   jpg: "image/jpeg",
   webp: "image/webp",
   svg: "image/svg+xml",
+  glb: "model/gltf-binary",
 };
 
 async function keyOf(ctx: RouteContext<"/api/storage/local/[...key]">) {
@@ -28,7 +31,9 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/storage/loca
     return apiError(403, "BAD_SIGNATURE", "Upload link expired or invalid");
   }
   const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > MAX_UPLOAD_BYTES) return apiError(413, "TOO_LARGE", "File too large");
+  // Staff files (artwork, 3D models) are bigger than customer uploads; their routes check sizes.
+  const limit = /^(artwork|models)\//.test(key) ? STAFF_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+  if (body.length > limit) return apiError(413, "TOO_LARGE", "File too large");
   await storage.put(key, body);
   return new Response(null, { status: 200 });
 }

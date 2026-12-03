@@ -163,6 +163,16 @@ export async function setDesignArtwork(db: Db, id: string, artworkUrl: string, a
 
 // ── Garments and prices ──────────────────────────────────────────────────────
 
+/** The studio's 3D model for a garment; null goes back to the stand-in shirt. */
+export async function setGarmentModel(db: Db, id: string, modelUrl: string | null, actorId: string) {
+  await db.$transaction(async (tx) => {
+    const before = await tx.garment.update({ where: { id }, data: { modelUrl }, select: { modelUrl: true } });
+    await audit(tx, actorId, modelUrl ? "garment.model_uploaded" : "garment.model_removed", "Garment", id, {
+      modelUrl: before.modelUrl,
+    });
+  });
+}
+
 export async function listGarments(db: Db) {
   const [garments, sizes] = await Promise.all([
     db.garment.findMany({

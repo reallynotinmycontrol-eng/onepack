@@ -419,6 +419,17 @@ export const en = {
       listings: (n: number) => `${n} product pages`,
       save: (name: string) => `Save ${name}`,
       mixed: "mixed",
+      model: "3D model for the studio",
+      modelStandIn: "None yet: the studio shows a stand-in shirt.",
+      modelCurrent: "In use:",
+      uploadModel: (name: string) => `Upload a 3D model for ${name} (.glb)`,
+      modelHint:
+        "A .glb file, at most 30 MB, with parts named Body, PrintFront and PrintBack. The print parts are UV-mapped over the 30 × 40 cm print area. No Draco compression.",
+      modelUploading: "Uploading and checking the model…",
+      modelUploaded: "Model checked and in use. Open the studio to see it.",
+      modelFailed: "The upload failed. Please try again.",
+      removeModel: "Use the stand-in shirt again",
+      modelRemoved: "The studio shows the stand-in shirt again.",
     },
     settings: {
       title: "Settings",

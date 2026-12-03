@@ -129,7 +129,7 @@ Staging is under the `staging` profile. Stop it after launch with `docker compos
 
 One bucket for site files (`R2_BUCKET`), exposed through a custom domain (`R2_PUBLIC_URL`, e.g. `https://files.onepac.shop`). Backups use a **separate** bucket (see below).
 
-Browsers upload studio images straight to R2 with presigned URLs, and the studio draws R2 images on a canvas, so the bucket needs a CORS rule (R2 → bucket → Settings → CORS policy):
+Browsers upload studio images (and staff upload artwork and 3D models) straight to R2 with presigned URLs, and the studio draws R2 images on a canvas and loads the garment's 3D model from R2, so the bucket needs a CORS rule (R2 → bucket → Settings → CORS policy):
 
 ```json
 [

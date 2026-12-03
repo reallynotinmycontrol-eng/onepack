@@ -147,6 +147,10 @@ test("adds a design to the cart after the upload finishes, asking for consent wh
   await expect(line).toContainText("T-Shirt · Black · L");
   await expect(line).toContainText("Low-resolution image accepted");
   await expect(line).toContainText("CHF 49.99");
+  // The cart picture is the 3D shirt seen from the front, not just the flat print area.
+  const src = await line.locator("img").first().getAttribute("src");
+  const picture = await sharp(await (await page.request.get(src!)).body()).metadata();
+  expect([picture.format, picture.width, picture.height]).toEqual(["png", 600, 600]);
 });
 
 test("an image that fails to decode is refused in the browser", async ({ page }) => {

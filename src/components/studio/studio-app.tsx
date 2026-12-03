@@ -16,6 +16,7 @@ import { formatChf } from "@/lib/money";
 import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side } from "@/lib/studio/geometry";
 import type { StudioConfig } from "@/lib/studio/config";
 import { Mockup } from "./mockup";
+import type { CaptureSide } from "./shirt-3d";
 import { hasWebGL } from "./webgl";
 
 import { errorMessage, uploadFile } from "./upload-client";
@@ -88,6 +89,7 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
   // 3D preview when the browser has WebGL; the 2D mock-up otherwise.
   // (This component only renders in the browser: the loader turns off server rendering.)
   const [webgl] = useState(hasWebGL);
+  const capture = useRef<CaptureSide | null>(null);
 
   // 2D mock-up snapshots (only without WebGL), refreshed shortly after edits.
   const [previews, setPreviews] = useState<Record<Side, string | null>>({ FRONT: null, BACK: null });
@@ -149,7 +151,10 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
     if (saveBlocker || !size) return;
     setSave({ state: "saving" });
     const design = studio.exportDesign(colourCode, config.garment.code, acceptBlurry);
-    const snapshots = Object.fromEntries(usedSides.map((s) => [s, studio.snapshot(s, 1)]));
+    // The shirt as seen in 3D when there is a 3D preview; the flat print area otherwise.
+    const snapshots = Object.fromEntries(
+      usedSides.map((s) => [s, capture.current?.(s) ?? studio.snapshot(s, 1)]),
+    );
     try {
       const res = await fetch("/api/customisations", {
         method: "POST",
@@ -277,6 +282,7 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
                 colour={garmentHex}
                 renderSide={studio.renderSide}
                 renderTick={studio.renderTick}
+                captureRef={capture}
               />
             </div>
           ) : (
