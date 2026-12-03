@@ -48,8 +48,21 @@ export function parseServerEnv(source: Record<string, string | undefined>): Serv
   return result.data;
 }
 
+/**
+ * NEXT_PUBLIC_* values are inlined into the build (only where written out literally like
+ * this), and the runtime image doesn't set them again, so read them that way.
+ */
+function buildTimePublicEnv(): Record<string, string | undefined> {
+  return {
+    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    NEXT_PUBLIC_PLAUSIBLE_DOMAIN: process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN,
+  };
+}
+
 let cached: ServerEnv | undefined;
 export function env(): ServerEnv {
-  cached ??= parseServerEnv(process.env);
+  cached ??= parseServerEnv({ ...process.env, ...withoutEmpty(buildTimePublicEnv()) });
   return cached;
 }
