@@ -219,3 +219,12 @@ What the real data changed:
 
 - **Prices are the live shop's** (Sleeveless corrected to CHF 39.99). They stay provisional until OnePac confirms per-garment prices; the migration report flags any garment whose price differs from the old shop's.
 - **Old links to hidden products go to the garment's shop page.** All 5,355 old URLs were followed. 264 targets were designs hidden for licensing (NBA teams, Batman, Harley-Davidson and so on), which showed "not found". The proxy now sends those to `/shop/<garment>` with a temporary 302 (or `/shop` if the garment is off). The 302 means that if OnePac confirms a licence and the design is shown again, the original redirect works again without a re-import, and search engines haven't dropped it. After the fix, every old URL lands on a real page.
+
+## 2026-12-03: Module 5: 3D preview on a stand-in model
+
+- **The 3D preview is built and works on a stand-in shirt** until OnePac's T-shirt model arrives. The stand-in is the 2D mock-up's outline, extruded and bevelled, so the print panels sit exactly where the print area is. It is labelled as a stand-in on the page.
+- **The model contract for the real GLB** (`Garment.modelUrl`): a mesh named `Body`, coloured with the garment colour, and meshes `PrintFront` and `PrintBack`, UV-mapped 0–1 over the 30 × 40 cm print area, facing outwards. The model is scaled to fit. If it fails to load, the stand-in is shown instead. When the model arrives, upload it and set the T-shirt's `modelUrl`; no other code changes. (Admin doesn't edit `modelUrl` yet; it's a one-line database update or a seed change.)
+- **The textures are clean renders of each side** (no selection handles), refreshed 120 ms after an edit, and reuse one texture per side.
+- **three.js loads only on `/studio`** (a dynamic import), and only when the browser has WebGL. Otherwise the 2D mock-ups are shown, as before. The preview spins until the visitor turns it or picks a view, and doesn't spin with "reduce motion" set. The view buttons and Spin toggle are keyboard-usable; the canvas itself is hidden from screen readers.
+- **Cart snapshots stay flat for now.** The spec asks for 3D front and back snapshots on add-to-cart. Those are worth taking from the real model, not the stand-in, so they come with the GLB. Until then the cart and admin show the flat 2D previews.
+- Pinned: `three` 0.187.0, `@react-three/fiber` 9.8.2, `@react-three/drei` 10.7.9.

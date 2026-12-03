@@ -128,6 +128,15 @@ export const en = {
     acceptBlurry: "I accept a blurry print for low-resolution images.",
     preview: "Preview",
     previewSide: (side: string) => `${side} of the shirt`,
+    preview3d: "3D preview of your T-shirt. Drag to turn it, or use the view buttons.",
+    views: { FRONT: "Front", RIGHT: "Right", BACK: "Back", LEFT: "Left" } as Record<
+      "FRONT" | "RIGHT" | "BACK" | "LEFT",
+      string
+    >,
+    viewGroup: "Show the shirt from",
+    spin: "Spin",
+    preview3dLoading: "Loading 3D preview…",
+    standInModel: "Stand-in shirt shape until the final 3D model arrives.",
     priceTitle: "Price",
     secondSideLabel: "Second print side",
     total: "Total",

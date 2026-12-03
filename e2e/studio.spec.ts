@@ -208,3 +208,67 @@ test.describe("upload API checks the real file", () => {
     expect(forged.status()).toBe(403);
   });
 });
+
+test.describe("3D preview", () => {
+  /** The colour of the 3D canvas at a point (fractions of its width and height). */
+  async function pixel(page: import("@playwright/test").Page, fx: number, fy: number) {
+    return page
+      .getByTestId("studio-3d")
+      .locator("canvas")
+      .evaluate(
+        (c: HTMLCanvasElement, [x, y]) => {
+          const copy = document.createElement("canvas");
+          copy.width = c.width;
+          copy.height = c.height;
+          const ctx = copy.getContext("2d")!;
+          ctx.drawImage(c, 0, 0);
+          const [r, g, b] = ctx.getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data;
+          return { r, g, b };
+        },
+        [fx, fy],
+      );
+  }
+
+  test("shows the shirt in 3D, in the chosen colour, from every side", async ({ page }) => {
+    const preview = page.getByTestId("studio-3d");
+    await expect(preview).toHaveAccessibleName(/3D preview of your T-shirt/);
+    await expect(preview.locator("canvas")).toBeVisible();
+    const spin = page.getByRole("button", { name: "Spin" });
+    const views = page.getByRole("group", { name: "Show the shirt from" });
+    await views.getByRole("button", { name: "Front" }).click();
+    await expect(spin).toHaveAttribute("aria-pressed", "false"); // choosing a view stops the spin
+
+    await page
+      .getByRole("group", { name: /Shirt colour/ })
+      .getByText("Red")
+      .click({ force: true });
+    await expect
+      .poll(async () => {
+        const { r, g, b } = await pixel(page, 0.5, 0.7);
+        return r > g + 60 && r > b + 60;
+      })
+      .toBe(true);
+
+    for (const v of ["Right", "Back", "Left"]) await views.getByRole("button", { name: v }).click();
+    await spin.click();
+    await expect(spin).toHaveAttribute("aria-pressed", "true");
+    // The 2D mock-up is not shown alongside.
+    await expect(page.getByRole("img", { name: "Front of the shirt" })).toHaveCount(0);
+  });
+
+  test("falls back to the 2D mock-up without WebGL", async ({ page }) => {
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      // @ts-expect-error: narrowing the overloads is not needed for a test stub
+      HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
+        return type.startsWith("webgl") || type === "experimental-webgl"
+          ? null
+          : get.call(this, type, ...rest);
+      };
+    });
+    await page.goto("/studio");
+    await expect(page.getByRole("img", { name: "Front of the shirt" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Back of the shirt" })).toBeVisible();
+    await expect(page.getByTestId("studio-3d")).toHaveCount(0);
+  });
+});

@@ -83,6 +83,8 @@ export interface FabricStudio {
   selected: LayerInfo | null;
   select: (layerId: string | null) => void;
   addText: () => void;
+  /** A fresh render of the side's design, without selection handles (the 3D preview's texture). */
+  renderSide: (side: Side, multiplier?: number) => HTMLCanvasElement | null;
   addImage: (
     src: string,
     meta: {
@@ -388,6 +390,11 @@ export function useFabricStudio(opts: {
     [mutate],
   );
 
+  const renderSide = useCallback((s: Side, multiplier = 1) => {
+    const c = canvases.current[s];
+    return c ? c.toCanvasElement(multiplier) : null;
+  }, []);
+
   const snapshot = useCallback((s: Side, multiplier = 0.5) => {
     const c = canvases.current[s];
     if (!c) return null;
@@ -434,6 +441,7 @@ export function useFabricStudio(opts: {
     selected,
     select,
     addText,
+    renderSide,
     addImage,
     setLayerUpload,
     remove,

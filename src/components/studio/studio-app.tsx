@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { addCustomisationToCart } from "@/lib/cart/actions";
@@ -15,8 +16,20 @@ import { formatChf } from "@/lib/money";
 import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side } from "@/lib/studio/geometry";
 import type { StudioConfig } from "@/lib/studio/config";
 import { Mockup } from "./mockup";
+import { hasWebGL } from "./webgl";
+
 import { errorMessage, uploadFile } from "./upload-client";
 import { useFabricStudio, type LayerInfo } from "./use-fabric-studio";
+
+// three.js is large: fetched only once the studio knows the browser can show it.
+const Shirt3D = dynamic(() => import("./shirt-3d").then((m) => m.Shirt3D), {
+  ssr: false,
+  loading: () => (
+    <p className="text-fg-muted py-24 text-center" role="status">
+      {t.studio.preview3dLoading}
+    </p>
+  ),
+});
 
 export interface StudioFont {
   id: string;
@@ -72,16 +85,21 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
   const usedSides = SIDES.filter((s) => studio.layers[s].length > 0);
   const total = config.price.fromRappen + (usedSides.length > 1 ? config.secondSideSurchargeRappen : 0);
 
-  // Preview snapshots, refreshed shortly after edits.
+  // 3D preview when the browser has WebGL; the 2D mock-up otherwise.
+  // (This component only renders in the browser: the loader turns off server rendering.)
+  const [webgl] = useState(hasWebGL);
+
+  // 2D mock-up snapshots (only without WebGL), refreshed shortly after edits.
   const [previews, setPreviews] = useState<Record<Side, string | null>>({ FRONT: null, BACK: null });
   const { snapshot, renderTick } = studio;
   useEffect(() => {
+    if (webgl) return;
     const id = window.setTimeout(
       () => setPreviews({ FRONT: snapshot("FRONT", 0.4), BACK: snapshot("BACK", 0.4) }),
       150,
     );
     return () => window.clearTimeout(id);
-  }, [renderTick, snapshot]);
+  }, [renderTick, snapshot, webgl]);
 
   const onFile = async (file: File | undefined) => {
     setUploadError(null);
@@ -252,18 +270,28 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
           <h2 id="preview-heading" className="text-xl">
             {t.studio.preview}
           </h2>
-          {/* TODO(module 5, 3D): replace with the three.js GLB preview when the model is available and WebGL works. */}
-          <div className="mt-3 grid grid-cols-2 gap-4">
-            {SIDES.map((s) => (
-              <Mockup
-                key={s}
-                side={s}
-                garmentHex={garmentHex}
-                printSrc={previews[s]}
-                label={t.studio.previewSide(t.studio.sides[s])}
+          {webgl ? (
+            <div className="mt-3">
+              <Shirt3D
+                modelUrl={config.garment.modelUrl}
+                colour={garmentHex}
+                renderSide={studio.renderSide}
+                renderTick={studio.renderTick}
               />
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-4">
+              {SIDES.map((s) => (
+                <Mockup
+                  key={s}
+                  side={s}
+                  garmentHex={garmentHex}
+                  printSrc={previews[s]}
+                  label={t.studio.previewSide(t.studio.sides[s])}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
