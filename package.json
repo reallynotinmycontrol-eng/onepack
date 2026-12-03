@@ -22,6 +22,7 @@
     "test:e2e": "playwright test --trace off",
     "migrate:woo": "tsx scripts/migrate-woo/index.ts",
     "admin:invite": "tsx scripts/admin-invite.ts",
+    "dev:pay": "tsx scripts/dev-pay.ts",
     "launch:check": "tsx scripts/launch-check.ts"
   },
   "dependencies": {

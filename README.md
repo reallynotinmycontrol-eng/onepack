@@ -17,8 +17,10 @@ Requirements: Node 22+, pnpm 10 (`corepack enable`), PostgreSQL 16+ (local insta
 
 ```bash
 pnpm install                 # also runs `prisma generate`
-cp .env.example .env         # then fill in DATABASE_URL at least
+cp .env.example .env         # then fill in DATABASE_URL and AUTH_SECRET (below)
 ```
+
+In `.env`, set `DATABASE_URL` (e.g. `postgresql://onepac:onepac@localhost:5432/onepac` for the Docker command below) and `AUTH_SECRET` (staff sign-in needs it; generate one with `openssl rand -base64 32`). Everything else can stay empty for local work.
 
 Start a throwaway Postgres if you don't have one:
 
@@ -31,6 +33,20 @@ pnpm db:migrate              # apply migrations (and create new ones after schem
 pnpm db:seed                 # garments, colours, sizes, shipping, settings + 3 themes / 5 sample designs
 pnpm dev                     # http://localhost:3000, health check at /api/health
 ```
+
+Without the service keys, development uses local stand-ins, so the whole shop works offline:
+
+- **Files** (uploads, print files, catalogue images) go to `.data/storage`.
+- **Payments** use a fake payment page instead of Stripe. As in production, the order is created only by a signed webhook. To pay a test order, set `STRIPE_WEBHOOK_SECRET=whsec_local_dev_only` in `.env` (any `whsec_…` value), go through checkout, then run `pnpm dev:pay`. The confirmation page then shows the order.
+- **Emails** are written to `.data/mail` as files.
+
+First staff account (admin at `/admin`): run this, open the printed link, set a password and scan the QR code with an authenticator app:
+
+```bash
+pnpm admin:invite you@example.com "Your Name" OWNER
+```
+
+The real catalogue (505 designs) needs the WooCommerce read-only key in `.env`. Then run `pnpm migrate:woo fetch`, `apply` and `images --local` (see [scripts/migrate-woo/README.md](scripts/migrate-woo/README.md)). Without it you get the seed's sample designs.
 
 | Script                     | What it does                                                                                    |
 | -------------------------- | ----------------------------------------------------------------------------------------------- |

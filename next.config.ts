@@ -18,7 +18,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Title, description and canonical go in <head> for every visitor, not streamed into
   // the body: crawlers and link previews that don't run JavaScript read only the head.
-  htmlLimitedBots: /.*/,
+  // Production builds only: `next dev` (16.4) reports a false "no static shell" error with it.
+  ...(process.env.NODE_ENV === "production" ? { htmlLimitedBots: /.*/ } : {}),
   partialPrefetching: true,
   turbopack: {
     rules: {
