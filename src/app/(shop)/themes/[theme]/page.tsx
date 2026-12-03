@@ -63,7 +63,7 @@ async function ThemeResults({ params, searchParams }: Pick<Props, "params" | "se
         <SortLinks path={path} current={query.sort} query={{}} />
       </div>
       <div className="mt-6">
-        <ProductGrid cards={items} />
+        <ProductGrid cards={items} heading={t.catalogue.productsHeading} />
       </div>
       <Pagination path={path} page={page} pageCount={pageCount} query={{ sort: query.sort }} />
     </>

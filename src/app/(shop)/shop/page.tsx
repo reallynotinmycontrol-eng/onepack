@@ -76,7 +76,7 @@ async function ShopResults({ searchParams }: { searchParams: PageProps<"/shop">[
         </div>
       </div>
       <div className="mt-6">
-        <ProductGrid cards={items} />
+        <ProductGrid cards={items} heading={t.catalogue.productsHeading} />
       </div>
       <Pagination path="/shop" page={page} pageCount={pageCount} query={keep} />
     </>

@@ -68,6 +68,7 @@ export const en = {
       "price-desc": "Price: high to low",
     },
     results: (n: number) => `${n} ${n === 1 ? "design" : "designs"}`,
+    productsHeading: "Products",
     empty: "Nothing here yet. Check back soon.",
     pagination: "Pagination",
     previous: "Previous",

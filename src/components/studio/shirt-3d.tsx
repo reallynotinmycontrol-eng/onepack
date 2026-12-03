@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/content/strings";
 import type { Side } from "@/lib/studio/geometry";
 import { PRINT_AREA, SHIRT_PATH } from "./mockup";
+import { useInView } from "./use-in-view";
 
 type OrbitControlsImpl = ComponentRef<typeof OrbitControls>;
 
@@ -308,6 +309,9 @@ export function Shirt3D({
     () => typeof window !== "undefined" && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
   );
   const standIn = <StandInShirt colour={colour} textures={textures} />;
+  // Spinning redraws every frame: only while the preview is on screen.
+  const box = useRef<HTMLDivElement>(null);
+  const onScreen = useInView(box);
 
   return (
     <div className="flex flex-col gap-3">
@@ -316,9 +320,10 @@ export function Shirt3D({
         role="img"
         aria-label={t.studio.preview3d}
         data-testid="studio-3d"
+        ref={box}
       >
         <Canvas
-          frameloop={spin ? "always" : "demand"}
+          frameloop={spin && onScreen ? "always" : "demand"}
           camera={{ position: [0, CAMERA_HEIGHT, CAMERA_DISTANCE], fov: 35 }}
           dpr={[1, 2]}
           gl={{ preserveDrawingBuffer: true, antialias: true }}
@@ -336,6 +341,8 @@ export function Shirt3D({
             ) : (
               standIn
             )}
+            {/* Inside the Suspense: snapshots become possible only once the model is shown. */}
+            {captureRef && <Capturer captureRef={captureRef} refresh={refresh} />}
           </Suspense>
           <OrbitControls
             ref={controls}
@@ -348,7 +355,6 @@ export function Shirt3D({
           />
           <CameraRig view={view} controls={controls} />
           <Redraw tick={renderTick} />
-          {captureRef && <Capturer captureRef={captureRef} refresh={refresh} />}
         </Canvas>
       </div>
       <div className="flex flex-wrap items-center gap-2">

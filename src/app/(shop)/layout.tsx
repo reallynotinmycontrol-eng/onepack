@@ -9,7 +9,8 @@ export default function ShopLayout({ children }: LayoutProps<"/">) {
     <>
       <SkipLink />
       <SiteHeader />
-      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+      {/* At least a screen tall: the footer starts below the fold, so content streaming in doesn't move it into view. */}
+      <main id="main" tabIndex={-1} className="min-h-svh flex-1 focus:outline-none">
         {children}
       </main>
       <SiteFooter />

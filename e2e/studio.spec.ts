@@ -233,7 +233,13 @@ test.describe("3D preview", () => {
       );
   }
 
-  test("shows the shirt in 3D, in the chosen colour, from every side", async ({ page }) => {
+  test("shows the shirt in 3D, in the chosen colour, from every side", async ({ page }, info) => {
+    if (info.project.name === "mobile") {
+      // On a phone the preview is below the editor: three.js isn't loaded until it's near.
+      await expect(page.getByTestId("studio-3d")).toHaveCount(0);
+    }
+    // The 3D preview loads when it comes near the screen (below the editor on phones).
+    await page.locator("#preview-heading").scrollIntoViewIfNeeded();
     const preview = page.getByTestId("studio-3d");
     await expect(preview).toHaveAccessibleName(/3D preview of your T-shirt/);
     await expect(preview.locator("canvas")).toBeVisible();

@@ -5,19 +5,25 @@ import type { ProductCardData } from "@/lib/catalogue/queries";
 export function ProductGrid({
   cards,
   priorityCount = 4,
+  heading,
 }: {
   cards: ProductCardData[];
   priorityCount?: number;
+  /** For screen readers, on pages with no section heading above the grid (cards are h3). */
+  heading?: string;
 }) {
   if (cards.length === 0) return <p className="text-fg-muted py-12">{t.catalogue.empty}</p>;
   return (
-    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-      {cards.map((c, i) => (
-        <li key={c.href}>
-          <ProductCard {...c} priority={i < priorityCount} />
-        </li>
-      ))}
-    </ul>
+    <>
+      {heading && <h2 className="sr-only">{heading}</h2>}
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {cards.map((c, i) => (
+          <li key={c.href}>
+            <ProductCard {...c} priority={i < priorityCount} />
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

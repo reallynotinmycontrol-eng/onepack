@@ -40,6 +40,7 @@ test("the owner uploads the T-shirt's 3D model; wrong files are refused", async 
 
   // The studio now draws the uploaded model, in the chosen colour.
   await page.goto("/studio");
+  await page.locator("#preview-heading").scrollIntoViewIfNeeded();
   const preview = page.getByTestId("studio-3d");
   await expect(preview.locator("canvas")).toBeVisible();
   await expect(page.getByText("Stand-in shirt shape")).toHaveCount(0);

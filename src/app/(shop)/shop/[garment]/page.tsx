@@ -75,7 +75,7 @@ async function GarmentResults({ params, searchParams }: Pick<Props, "params" | "
         </div>
       </div>
       <div className="mt-6">
-        <ProductGrid cards={items} />
+        <ProductGrid cards={items} heading={t.catalogue.productsHeading} />
       </div>
       <Pagination path={path} page={page} pageCount={pageCount} query={{ sort: query.sort }} />
     </>

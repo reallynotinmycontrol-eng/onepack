@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   cacheComponents: true,
+  // Title, description and canonical go in <head> for every visitor, not streamed into
+  // the body: crawlers and link previews that don't run JavaScript read only the head.
+  htmlLimitedBots: /.*/,
   partialPrefetching: true,
   turbopack: {
     rules: {

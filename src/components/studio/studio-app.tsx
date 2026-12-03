@@ -17,7 +17,20 @@ import { canvasSize, layerDpiRating, pxToCm, PRESETS_BY_SIDE, SIDES, type Side }
 import type { StudioConfig } from "@/lib/studio/config";
 import { Mockup } from "./mockup";
 import type { CaptureSide } from "./shirt-3d";
+import { useInView } from "./use-in-view";
 import { hasWebGL } from "./webgl";
+
+/** Same square as the 3D preview, so nothing below it moves when the preview arrives. */
+function Preview3dPlaceholder() {
+  return (
+    <p
+      className="rounded-card bg-surface text-fg-muted flex aspect-square w-full items-center justify-center"
+      role="status"
+    >
+      {t.studio.preview3dLoading}
+    </p>
+  );
+}
 
 import { errorMessage, uploadFile } from "./upload-client";
 import { useFabricStudio, type LayerInfo } from "./use-fabric-studio";
@@ -25,11 +38,7 @@ import { useFabricStudio, type LayerInfo } from "./use-fabric-studio";
 // three.js is large: fetched only once the studio knows the browser can show it.
 const Shirt3D = dynamic(() => import("./shirt-3d").then((m) => m.Shirt3D), {
   ssr: false,
-  loading: () => (
-    <p className="text-fg-muted py-24 text-center" role="status">
-      {t.studio.preview3dLoading}
-    </p>
-  ),
+  loading: () => <Preview3dPlaceholder />,
 });
 
 export interface StudioFont {
@@ -90,6 +99,12 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
   // (This component only renders in the browser: the loader turns off server rendering.)
   const [webgl] = useState(hasWebGL);
   const capture = useRef<CaptureSide | null>(null);
+  // three.js is about 1 MB: load it when the preview comes near the screen (on phones it is
+  // below the editor), or when a design is added to the cart, for the 3D cart pictures.
+  const previewBox = useRef<HTMLDivElement>(null);
+  const previewNear = useInView(previewBox, "400px", true);
+  const [want3d, setWant3d] = useState(false);
+  const show3d = webgl && (previewNear || want3d);
 
   // 2D mock-up snapshots (only without WebGL), refreshed shortly after edits.
   const [previews, setPreviews] = useState<Record<Side, string | null>>({ FRONT: null, BACK: null });
@@ -151,6 +166,13 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
     if (saveBlocker || !size) return;
     setSave({ state: "saving" });
     const design = studio.exportDesign(colourCode, config.garment.code, acceptBlurry);
+    if (webgl && !capture.current) {
+      setWant3d(true);
+      // Wait for the preview (and the model) to be ready; give up after a few seconds.
+      for (let waited = 0; !capture.current && waited < 6000; waited += 100) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
     // The shirt as seen in 3D when there is a 3D preview; the flat print area otherwise.
     const snapshots = Object.fromEntries(
       usedSides.map((s) => [s, capture.current?.(s) ?? studio.snapshot(s, 1)]),
@@ -276,14 +298,18 @@ export function StudioApp({ config, fonts }: { config: StudioConfig; fonts: Stud
             {t.studio.preview}
           </h2>
           {webgl ? (
-            <div className="mt-3">
-              <Shirt3D
-                modelUrl={config.garment.modelUrl}
-                colour={garmentHex}
-                renderSide={studio.renderSide}
-                renderTick={studio.renderTick}
-                captureRef={capture}
-              />
+            <div className="mt-3" ref={previewBox}>
+              {show3d ? (
+                <Shirt3D
+                  modelUrl={config.garment.modelUrl}
+                  colour={garmentHex}
+                  renderSide={studio.renderSide}
+                  renderTick={studio.renderTick}
+                  captureRef={capture}
+                />
+              ) : (
+                <Preview3dPlaceholder />
+              )}
             </div>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-4">

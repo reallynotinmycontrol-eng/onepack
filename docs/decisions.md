@@ -242,3 +242,24 @@ What the real data changed:
 
 - **Staff sign-in limit per IP is a setting** (`LOGIN_IP_LIMIT`, default 20 per 15 minutes). Production keeps 20. The browser tests set 200, because every test signs in from the same address; the suite had just reached the limit. The per-account limit (8) is unchanged.
 - **Tests build real `.glb` files** (`e2e/fixtures/glb.ts`). An e2e test uploads a wrong file, a model missing a part and a good one, then checks that the studio draws the uploaded model in the chosen colour. Until now, nothing had exercised the model path.
+
+## 2026-12-03: Speed, SEO and accessibility check (Lighthouse, mobile)
+
+Measured with Lighthouse 12 in its mobile mode (a mid-range phone on slow 4G) against the production build, with the real catalogue running locally. Results after the fixes below:
+
+| Page                   | Performance | Accessibility | Best practices | SEO |
+| ---------------------- | ----------- | ------------- | -------------- | --- |
+| `/`                    | 95          | 100           | 100            | 100 |
+| `/shop`                | 94          | 100           | 100            | 100 |
+| `/shop/t-shirt`        | 89–95       | 100           | 100            | 100 |
+| `/p/t-shirt/afrobeats` | 94          | 100           | 100            | 100 |
+| `/themes/africa`       | 96          | 100           | 100            | 100 |
+| `/studio`              | 74          | 100           | 100            | 100 |
+
+Layout shift is 0 on every page. One run of `/shop/t-shirt` showed 1.7 s of blocking time; three re-runs gave 60–100 ms, so that was noise.
+
+- **Page metadata is rendered in `<head>` for every visitor** (`htmlLimitedBots: /.*/`). Before, Next streamed title, description and canonical into the body, which only crawlers that run JavaScript read. Link previews and simpler crawlers would have missed them on all 2,000 product pages. Cost: the server now renders the whole page before sending, about 15–35 ms to first byte warm and up to 250 ms on the first hit, because the catalogue reads are cached. Missing products still answer 200 with `noindex`.
+- **The footer no longer jumps** when page content streams in: `<main>` is at least one screen tall. Layout shift on the product page was 0.11 and in the studio 0.28; both are now 0. The 3D preview's loading placeholder is the same square as the preview.
+- **Listing pages have a screen-reader `<h2>`** ("Products") above the product grid, so headings don't skip from h1 to the cards' h3.
+- **The studio's 3D preview loads when it nears the screen**, or on add-to-cart, so cart pictures are still 3D. Spinning pauses while it's off-screen, which saves phone battery. The studio's remaining blocking time (about 1 s) is three.js itself (1 MB). On Lighthouse's phone screen the preview starts at the bottom edge, so it still loads at once there. We accept this cost of the 3D preview; the pages that matter for search score 89–96.
+- **Open (for a design decision): the studio on phones.** The editor is about 500 px down the page, but the text box and layer controls are 2,000–2,400 px down. A customer editing text can't see the design change.
